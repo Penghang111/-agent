@@ -182,7 +182,7 @@ interface LlmAdapter {
 - 公共函数写简短注释；内部实现保持直接。
 - 新文件使用现有命名风格，导入使用相对路径。
 - 不引入第三方运行时依赖，除非明确需要。
-- 不自动生成 `docs/`；项目文档保留根目录 `README.md`、`AGENTS.md`、`CLAUDE.md` 和本文件。
+- 不自动生成无关 `docs/`；任务台账固定为 `docs/product-requirements.md`，其他项目文档保留根目录 `README.md`、`AGENTS.md`、`CLAUDE.md` 和本文件。
 - 不要重新引入已删除的权限策略、fork、surface 投影或请求头历史，除非先更新测试和 README。
 
 ## 验收标准

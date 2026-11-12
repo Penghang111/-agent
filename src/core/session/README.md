@@ -62,5 +62,5 @@ interface SessionEvent {
 ## 当前边界
 
 - 仅内存存储；持久化、远端事件流和并发写入仲裁由 Host 负责。
-- 不支持 surface replace/上下文压缩。
+- 不支持上下文替换/压缩。
 - repair 只处理开放 turn/step 与缺失工具结果，不做任意历史重写。

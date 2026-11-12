@@ -33,11 +33,18 @@ agent-harness/
 │   ├── utils/
 │   ├── index.ts                # 公共导出
 │   └── main.ts                 # 离线端到端示例
+├── docs/
+│   └── product-requirements.md # 产品需求与验收台账
 ├── .editorconfig
 ├── .env.example
 ├── .gitignore
+├── AGENTS.md
+├── CLAUDE.md
 ├── LICENSE
+├── README.md
 ├── UPSTREAM.json
+├── agent.md
+├── package-lock.json
 ├── package.json
 └── tsconfig.json
 ```
@@ -134,6 +141,7 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/index.ts` | 公共入口，统一导出各模块，提供 `HarnessDescriptor`、`createAgentHarness()`。 |
 | `src/main.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志。 |
 | `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
+| `docs/product-requirements.md` | 产品需求与验收台账：指标、里程碑状态和风险表。 |
 | `src/core/llm/types.ts` | 消息/内容块、请求、流式 chunk、`LlmAdapter`、`LlmRuntime`、`LlmContext`。 |
 | `src/core/llm/message.ts` | `createLlmMessage()`、工具结果消息、`assembleAssistantMessage()`、文本/调用提取。 |
 | `src/core/llm/adapter.ts` | `AdapterRegistry`、Scripted / Echo / Function 适配器、缺失 provider 占位实现。 |
