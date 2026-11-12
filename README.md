@@ -1,0 +1,228 @@
+# agent-harness
+
+一个可运行的 TypeScript Agent 运行时内核，按课程项目的目录结构组织。实现参考
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) `packages/core`
+的 turn/step 与事件溯源机制，但保留精简实现，不是官方 monorepo 的分支。
+
+核心目标是把“智能体运行时”真正跑起来，而不只是接口占位：
+
+- **事件溯源 Session**：append-only 事件日志是唯一事实来源，模型历史由日志推导。
+- **顺序队列 Agent**：`followup()`、`steer()`、`inject()` 分别进入下一 turn / 下一步，取消时清空收件箱。
+- **turn/step 循环**：一个 turn 可包含多个 step；每个 step 是一次模型流式请求和可选的工具批次。
+- **流式 LLM 适配器**：核心只依赖 `LlmAdapter.stream()`，自带 Scripted / Echo 离线适配器。
+- **工具调用**：注册、JSON 参数解析、错误结果回投和 `tool/call` / `tool/result` 日志。
+- **repair**：未闭合的 turn、step 和缺失的工具结果用合成事件补齐。
+- **可观测事件**：直接订阅 `session.onEvent()`，Agent 层不维护第二套事件系统。
+
+## 目录结构
+
+```text
+agent-harness/
+├── src/
+│   ├── attachment/             # 内存附件
+│   ├── core/
+│   │   ├── agent/              # 队列与驱动
+│   │   ├── agent-loop/         # turn/step 循环
+│   │   ├── llm/                # 流式 LLM 适配器
+│   │   ├── scope/              # 作用域
+│   │   ├── session/            # 事件溯源会话
+│   │   ├── system-prompt/      # 系统提示词组装
+│   │   └── tools/              # 工具注册表
+│   ├── tests/                  # 运行时契约测试
+│   ├── utils/
+│   ├── index.ts                # 公共导出
+│   └── main.ts                 # 离线端到端示例
+├── .editorconfig
+├── .env.example
+├── .gitignore
+├── LICENSE
+├── UPSTREAM.json
+├── package.json
+└── tsconfig.json
+```
+
+## 快速开始
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run demo
+```
+
+`npm run demo` 使用离线脚本适配器完成一次真实工具调用，并验证：
+
+1. 注入提示 + followup 输入被同一 turn 的首个 step 消费；
+2. 模型首先发起 `add` 工具调用；
+3. 工具执行并写入 `tool/result`；
+4. 第二轮模型请求从事件日志推导出工具结果；
+5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
+
+也可以运行 `npm run check`，先严格类型检查再执行测试和示例。
+
+## 核心数据流
+
+```mermaid
+graph TD
+  entry[src/index.ts] --> agent[core/agent]
+  entry --> loop[core/agent-loop]
+  entry --> llm[core/llm]
+  entry --> session[core/session]
+  entry --> scope[core/scope]
+  entry --> tools[core/tools]
+  entry --> prompt[core/system-prompt]
+  entry --> attachment[attachment]
+  entry --> utils[utils]
+
+  agent --> loop
+  agent --> session
+  agent --> scope
+  agent --> tools
+  agent --> prompt
+
+  loop --> llm
+  loop --> session
+  loop --> tools
+  loop --> scope
+
+  session --> llm
+  tools --> llm
+  tools --> scope
+  prompt --> llm
+  attachment --> utils
+```
+
+一次完整 turn 的可持久化过程：
+
+```text
+turn/start
+  step/start
+    system/message        系统提示词首次出现或变化
+    user/message          followup / steer / inject 输入
+    assistant/message     流式分片组装后的单条消息
+    tool/call             每个工具调用先落日志
+    tool/result           每个调用都有且只有一个结果
+  step/end
+  step/start             有工具调用或新 steer/inject 时继续
+  ...
+  step/end
+turn/end                  completed / aborted / failed / max-steps
+```
+
+模型下一次请求只调用 `session.deriveMessages()`，不维护第二份可变消息数组。
+
+## 队列语义
+
+| 方法 | 队列 | 空闲时唤醒 | 运行中消费时机 |
+| --- | --- | --- | --- |
+| `followup(text)` | next-turn | 是 | 当前 turn 结束后开启新 turn |
+| `steer(text)` | next-step | 是 | 下一个 step 开始时 |
+| `inject(text)` | next-step | 否 | 若正在运行，下一个 step；空闲时保持等待 |
+| `cancel(reason?)` | - | - | 中止当前 turn，并清空两个队列 |
+| `whenIdle()` | - | - | 等待当前 driver 结束 |
+
+Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Agent Loop。实时观察请用
+`session.onEvent()`；历史回放直接读取 `session.events`。
+
+## 文件与职责
+
+| 文件 | 职责与主要接口 |
+| --- | --- |
+| `src/index.ts` | 公共入口，统一导出各模块，提供 `HarnessDescriptor`、`createAgentHarness()`。 |
+| `src/main.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志。 |
+| `src/tests/runtime.test.ts` | 4 个契约测试：工具循环、队列、取消、repair。 |
+| `src/core/llm/types.ts` | 消息/内容块、请求、流式 chunk、`LlmAdapter`、`LlmRuntime`、`LlmContext`。 |
+| `src/core/llm/message.ts` | `createLlmMessage()`、工具结果消息、`assembleAssistantMessage()`、文本/调用提取。 |
+| `src/core/llm/adapter.ts` | `AdapterRegistry`、Scripted / Echo / Function 适配器、缺失 provider 占位实现。 |
+| `src/core/llm/index.ts` | `createLlmRuntime()`、`collectLlmStream()`、`createLlmContext()`。 |
+| `src/core/session/types.ts` | 事件映射、事件信封、`SessionHeader`、`TurnEndReason` 和消息类型。 |
+| `src/core/session/index.ts` | `Session` append-only 日志、`deriveMessages()`、`repair()`、`SessionStore`。 |
+| `src/core/session/known-event-types.ts` | 事件词汇表、描述注册表与类型守卫。 |
+| `src/core/session/repair.ts` | 检测未闭合 turn/step 与缺失工具结果，生成合成关闭事件。 |
+| `src/core/agent/types.ts` | `AgentConfig`。 |
+| `src/core/agent/runtime-types.ts` | `Agent`、`AgentStatus`、`QueuedInput`、`AgentRunResult`。 |
+| `src/core/agent/dispatch.ts` | `RuntimeAgent`：两个输入队列、单 driver、`run()/cancel()/whenIdle()`。 |
+| `src/core/agent/projection.ts` | 把配置和队列状态投影为 `LoopTurnRequest`。 |
+| `src/core/agent/model-selection.ts` | 解析 provider/model/temperature/maxTokens。 |
+| `src/core/agent-loop/types.ts` | turn/step 请求、事件、结果和 `AgentLoop` 契约。 |
+| `src/core/agent-loop/index.ts` | `DefaultAgentLoop`：输入落库、请求组装、流式消费、工具批次和边界写入。 |
+| `src/core/agent-loop/tool-loop.ts` | 顺序执行工具批次，处理 JSON、未知工具、异常与结果回投。 |
+| `src/core/agent-loop/event-emitter.ts` | 类型化、隔离异常的事件发射器。 |
+| `src/core/scope/types.ts` | `Scope`、`ScopeManager` 与作用域标识契约。 |
+| `src/core/scope/index.ts` | `createScope()`、`createScopeManager()`。 |
+| `src/core/tools/index.ts` | `defineTool()`、`ToolRegistry`、JSON Schema 声明、`createNoopTool()`。 |
+| `src/core/system-prompt/index.ts` | `assembleSystemPrompt()`、工具索引与环境段落生成。 |
+| `src/attachment/index.ts` | 内存附件存储与 `renderAttachments()` 文本投影。 |
+| `src/utils/index.ts` | ID、JSON 克隆/深冻结、截断、abort 检查、deferred、工具输出序列化。 |
+
+## 后续接爬虫 Agent
+
+Core 不包含任何爬虫逻辑。爬虫能力应作为工具注入，这样 Session、Agent Loop 和 LLM
+适配器都不需要为了抓取网页而修改：
+
+```ts
+import {
+  createAgent,
+  createLlmRuntime,
+  createScope,
+  createToolRegistry,
+  defineTool,
+} from './src'
+
+const scope = createScope('crawler')
+const llm = createLlmRuntime([])
+
+const fetchPage = defineTool<{ url: string }, { status: number; text: string }>({
+  name: 'fetch_page',
+  description: 'Fetch one HTTP page and return its status and truncated text.',
+  parameters: {
+    type: 'object',
+    properties: { url: { type: 'string' } },
+    required: ['url'],
+    additionalProperties: false,
+  },
+  async execute(input, ctx) {
+    const response = await fetch(input.url, {
+      redirect: 'follow',
+      signal: ctx.signal,
+    })
+    const text = (await response.text()).slice(0, 20_000)
+    return { status: response.status, text }
+  },
+})
+
+const tools = createToolRegistry([fetchPage])
+const agent = createAgent({
+  provider: 'your-provider',
+  model: 'your-model',
+  llm,
+  scope,
+  tools,
+})
+```
+
+建议后续把爬虫策略放在边界层，而不是 Core：
+
+- 在工具层限制允许的 origin，防止任意 SSRF；
+- 使用 `ctx.signal` 让 `cancel()` 能中断网络请求；
+- 工具返回截断后的正文、状态码、最终 URL，避免撑爆上下文；
+- 队列调度、去重、robots/rate limit 放在爬虫 Host 或工具层；
+- 需要持久化时，订阅 `session.onEvent()` 或直接序列化 `session.events`。
+
+## 当前边界
+
+已实现：
+
+- 事件命名和 turn/step 生命周期；
+- `followup` / `steer` / `inject` 的队列与唤醒差异；
+- 消息历史从事件日志推导；
+- LLM 流式适配器与工具调用回投；
+- 未闭合 turn/step 的 repair。
+
+刻意未包含：
+
+- Cordis 插件/依赖注入体系、官方 379 个包和真实 Host/Client；
+- 真实厂商模型适配器、网络请求、重试与限流；
+- 权限策略、fork、surface 投影、请求头历史；
+- 并行工具执行、sandbox、持久化后端、上下文压缩；
+- 完整 JSON Schema 校验、多模态传输和 UI。

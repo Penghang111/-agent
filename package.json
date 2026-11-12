@@ -1,0 +1,23 @@
+{
+  "name": "agent-harness",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "scripts": {
+    "test": "node -r ts-node/register --test src/tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "demo": "ts-node src/main.ts",
+    "check": "tsc --noEmit && node -r ts-node/register --test src/tests/*.test.ts && ts-node src/main.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Minimal event-sourced TypeScript agent runtime inspired by DeepSeek Harness",
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "type": "commonjs",
+  "types": "dist/index.d.ts"
+}

@@ -1,0 +1,195 @@
+# agent.md
+
+本文件给后续接手本项目的开发者或编码 Agent 使用。目标是快速理解运行时边界，避免在修改时破坏事件溯源和 turn/step 语义。
+
+## 项目定位
+
+`agent-harness` 是一个精简的 TypeScript Agent 运行时内核，参考 DeepSeek Harness `packages/core` 的核心机制，用于后续接入爬虫类工具。
+
+它不是官方仓库的分支，也不包含 Cordis 插件系统、真实厂商 SDK、Web UI 或持久化后端。
+
+## 技术栈
+
+- TypeScript 5，严格模式
+- Node.js，CommonJS，`module: nodenext`
+- `ts-node` 直接运行示例和测试
+- Node 内置 `node:test`
+- 无第三方运行时依赖
+
+## 常用命令
+
+```bash
+npm run typecheck   # 严格类型检查
+npm run build       # 输出到 dist/
+npm test            # 4 个运行时契约测试
+npm run demo        # 运行 src/main.ts 离线示例
+npm run check       # typecheck + test + demo
+```
+
+提交前至少运行：
+
+```bash
+npm run check
+```
+
+## 目录结构
+
+```text
+src/
+├── attachment/           # 内存附件
+├── core/
+│   ├── agent/            # 队列、driver、turn 请求投影
+│   ├── agent-loop/       # turn/step 执行循环与工具批次
+│   ├── llm/              # 流式 LLM 适配器与消息组装
+│   ├── scope/            # 作用域
+│   ├── session/          # append-only 事件日志与 repair
+│   ├── system-prompt/    # 系统提示词组装
+│   └── tools/            # 工具注册表
+├── tests/                # 契约测试
+├── utils/                # 通用工具
+├── index.ts              # 公共导出
+└── main.ts               # 离线端到端示例
+```
+
+## 运行时分层
+
+```text
+src/main.ts
+  -> createAgent()
+    -> core/agent/dispatch.ts       队列 + 单 driver
+    -> core/agent/projection.ts     生成 LoopTurnRequest
+      -> core/agent-loop/index.ts   turn/step 生命周期
+        -> core/llm                 流式模型请求
+        -> core/tools               工具注册与 schema
+        -> core/session             事件落库
+```
+
+依赖方向从上到下。底层模块不要反向 import `agent`，否则会形成循环依赖。
+
+## 核心不变量
+
+### 1. Session 是唯一事实来源
+
+- 所有状态变化都通过 `session.append(type, data)` 写入。
+- 不维护第二份可变消息数组。
+- 模型历史通过 `session.deriveMessages()` 从事件日志推导。
+- 事件写入前会 JSON 克隆并深冻结，调用方不能修改已落库事件。
+
+### 2. turn/step 边界必须闭合
+
+正常顺序：
+
+```text
+turn/start
+  step/start
+    system/message
+    user/message
+    assistant/message
+    tool/call
+    tool/result
+  step/end
+  ...
+turn/end
+```
+
+- 每个 `turn/start` 最终必须有 `turn/end`。
+- 每个 `step/start` 最终必须有 `step/end`。
+- 每个 `tool/call` 必须有且只有一条对应的 `tool/result`。
+- 中断、恢复或异常时用 `session.repair()` 补齐边界，不要手写不完整的事件序列。
+
+### 3. 队列语义不能混用
+
+| 方法 | 队列 | 空闲时唤醒 | 运行中消费时机 |
+| --- | --- | --- | --- |
+| `followup(text)` | next-turn | 是 | 当前 turn 结束后开启新 turn |
+| `steer(text)` | next-step | 是 | 下一个 step 开始时 |
+| `inject(text)` | next-step | 否 | 运行中下一个 step；空闲时等待 |
+| `cancel(reason?)` | - | - | 中止当前 turn 并清空两个队列 |
+
+不要把 `inject()` 改成会唤醒空闲 Agent；这是队列语义测试覆盖的行为。
+
+### 4. LLM 层只认流
+
+- `LlmAdapter.stream()` 返回 `AsyncIterable<LlmStreamChunk>`。
+- chunk 类型：`text-delta`、`tool-call`、`usage`、`done`、`error`。
+- Session 只存组装后的 assistant 消息，不存供应商原始事件。
+- 新增供应商时实现 `LlmAdapter` 并注册到 `createLlmRuntime([...])`，不要在 Agent Loop 里写厂商分支。
+
+## 修改指南
+
+### 新增工具
+
+在业务层调用 `defineTool()`，再放入 `createToolRegistry([...])`：
+
+```ts
+const fetchPage = defineTool<{ url: string }, { status: number; text: string }>({
+  name: 'fetch_page',
+  description: 'Fetch one HTTP page.',
+  parameters: {
+    type: 'object',
+    properties: { url: { type: 'string' } },
+    required: ['url'],
+    additionalProperties: false,
+  },
+  async execute(input, ctx) {
+    const response = await fetch(input.url, { signal: ctx.signal })
+    return { status: response.status, text: (await response.text()).slice(0, 20_000) }
+  },
+})
+```
+
+要求：
+
+- 工具名匹配 `/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/`。
+- 描述不能为空。
+- 参数校验由工具自己负责。
+- 网络、文件等 I/O 必须转发 `ctx.signal`，保证 `cancel()` 有效。
+
+### 新增 LLM 适配器
+
+实现：
+
+```ts
+interface LlmAdapter {
+  readonly provider: string
+  stream(request: LlmRequest, signal?: AbortSignal): AsyncIterable<LlmStreamChunk>
+}
+```
+
+注意：
+
+- 不要吞掉 `AbortSignal`。
+- 缺失 provider 时返回明确 `error` chunk，不要静默回退。
+- 工具调用参数保持原始 JSON 字符串，由工具执行层解析。
+
+### 修改 Agent 层
+
+按职责改对应文件：
+
+| 需求 | 文件 |
+| --- | --- |
+| 队列、driver、取消 | `core/agent/dispatch.ts` |
+| turn 请求字段、系统提示词投影 | `core/agent/projection.ts` |
+| provider/model 选择 | `core/agent/model-selection.ts` |
+| 公开 Agent 类型 | `core/agent/runtime-types.ts` |
+| 构造配置 | `core/agent/types.ts` |
+
+不要在 `dispatch.ts` 里直接调用模型或工具；那是 `agent-loop` 的职责。
+
+## 代码约定
+
+- 保持严格 TypeScript，不使用 `any` 绕过类型检查。
+- 公共函数写简短注释；内部实现保持直接。
+- 新文件使用现有命名风格，导入使用相对路径。
+- 不引入第三方运行时依赖，除非明确需要。
+- 不自动生成 `docs/`；项目文档只保留根目录 `README.md` 和本文件。
+- 不要重新引入已删除的权限策略、fork、surface 投影或请求头历史，除非先更新测试和 README。
+
+## 验收标准
+
+一次修改至少满足：
+
+1. `npm run typecheck` 通过。
+2. `npm test` 4/4 通过。
+3. `npm run demo` 输出 `status: 'completed'` 和 `The sum is 5.`。
+4. 新增行为有对应测试；修改队列或事件顺序时必须同步更新契约测试。
