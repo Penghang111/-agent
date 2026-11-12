@@ -21,15 +21,15 @@
 ```bash
 npm run typecheck   # 严格类型检查
 npm run build       # 输出到 dist/
-npm test            # 4 个运行时契约测试
+npm test            # 8 个运行时契约测试
 npm run demo        # 运行 src/main.ts 离线示例
 npm run check       # typecheck + test + demo
 ```
 
-提交前至少运行：
+完整验收：
 
 ```bash
-npm run check
+npm run check && npm run build
 ```
 
 ## 目录结构
@@ -182,14 +182,14 @@ interface LlmAdapter {
 - 公共函数写简短注释；内部实现保持直接。
 - 新文件使用现有命名风格，导入使用相对路径。
 - 不引入第三方运行时依赖，除非明确需要。
-- 不自动生成 `docs/`；项目文档只保留根目录 `README.md` 和本文件。
+- 不自动生成 `docs/`；项目文档保留根目录 `README.md`、`AGENTS.md`、`CLAUDE.md` 和本文件。
 - 不要重新引入已删除的权限策略、fork、surface 投影或请求头历史，除非先更新测试和 README。
 
 ## 验收标准
 
 一次修改至少满足：
 
-1. `npm run typecheck` 通过。
-2. `npm test` 4/4 通过。
+1. `npm run check` 通过（typecheck + 8/8 tests + demo）。
+2. `npm run build` 通过。
 3. `npm run demo` 输出 `status: 'completed'` 和 `The sum is 5.`。
 4. 新增行为有对应测试；修改队列或事件顺序时必须同步更新契约测试。

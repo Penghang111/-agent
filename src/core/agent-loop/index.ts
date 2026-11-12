@@ -13,6 +13,7 @@ import {
   createLlmMessage,
   getMessageText,
   getToolCalls,
+  getToolResults,
 } from '../llm'
 import type { LlmRequest, LlmStreamChunk } from '../llm'
 import type { Session, TurnEndReason } from '../session'
@@ -75,6 +76,7 @@ export class DefaultAgentLoop implements AgentLoop {
     let response = ''
     let pendingInputs = [...request.initialInputs]
     let continueFromTools = false
+    let consecutiveToolFailures = 0
     let reason: TurnEndReason = { kind: 'completed' }
 
     try {
@@ -165,7 +167,7 @@ export class DefaultAgentLoop implements AgentLoop {
           const calls = getToolCalls(assembled.message)
           continueFromTools = calls.length > 0
           if (continueFromTools) {
-            await executeToolCalls({
+            const batch = await executeToolCalls({
               calls,
               session,
               tools: request.tools,
@@ -175,6 +177,19 @@ export class DefaultAgentLoop implements AgentLoop {
               step: currentStep,
               events,
             })
+            for (const result of batch.results) {
+              const failed = getToolResults(result).some(
+                (toolResult) => toolResult.isError === true,
+              )
+              consecutiveToolFailures = failed ? consecutiveToolFailures + 1 : 0
+            }
+            if (consecutiveToolFailures >= options.maxConsecutiveToolFailures) {
+              reason = {
+                kind: 'tool-failure-limit',
+                message: `Turn reached maxConsecutiveToolFailures=${options.maxConsecutiveToolFailures}`,
+              }
+              break
+            }
           }
         } finally {
           session.append('step/end', { turn: currentTurn, step: currentStep })
@@ -182,7 +197,12 @@ export class DefaultAgentLoop implements AgentLoop {
         }
       }
 
-      const status: TurnStatus = reason.kind === 'max-steps' ? 'max-steps' : 'completed'
+      const status: TurnStatus =
+        reason.kind === 'max-steps'
+          ? 'max-steps'
+          : reason.kind === 'tool-failure-limit'
+            ? 'tool-failures'
+            : 'completed'
       session.append('turn/end', { turn, reason })
       events.emit({ type: 'turn/end', turn, reason })
       return { turn, status, steps: step, response, reason }

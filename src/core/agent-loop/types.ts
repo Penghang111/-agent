@@ -25,13 +25,19 @@ export interface LoopOptions {
   readonly provider: string
   readonly model: string
   readonly maxSteps: number
+  readonly maxConsecutiveToolFailures: number
   readonly systemPrompt: string
   readonly temperature?: number
   readonly maxTokens?: number
 }
 
 /** Outcome of a turn. */
-export type TurnStatus = 'completed' | 'aborted' | 'failed' | 'max-steps'
+export type TurnStatus =
+  | 'completed'
+  | 'aborted'
+  | 'failed'
+  | 'max-steps'
+  | 'tool-failures'
 
 /** Result returned to the runtime after durable boundaries are closed. */
 export interface LoopTurnResult {

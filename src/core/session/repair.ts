@@ -1,5 +1,5 @@
 /**
- * Crash/fork repair.
+ * Crash/interruption repair.
  *
  * A truncated log can end inside a turn or step, or after an assistant emitted
  * tool calls but before their results were logged. Repair appends synthetic

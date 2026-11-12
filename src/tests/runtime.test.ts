@@ -19,6 +19,7 @@ import {
   defineTool,
   getToolResults,
 } from '../index'
+import type { ScriptedTurn, SessionEvent } from '../index'
 
 const scope = createScope('test')
 
@@ -57,6 +58,57 @@ function agentWith(
     scope,
     tools,
   })
+}
+
+function assertClosedBoundaries(events: readonly SessionEvent[]): void {
+  const openTurns = new Set<number>()
+  const openSteps = new Set<string>()
+  const callCounts = new Map<string, number>()
+  const resultCounts = new Map<string, number>()
+
+  for (const event of events) {
+    switch (event.type) {
+      case 'turn/start':
+        assert.equal(openTurns.has(event.data.turn), false, `duplicate turn ${event.data.turn}`)
+        openTurns.add(event.data.turn)
+        break
+      case 'turn/end':
+        assert.equal(openTurns.delete(event.data.turn), true, `missing turn ${event.data.turn}`)
+        break
+      case 'step/start': {
+        const key = `${event.data.turn}:${event.data.step}`
+        assert.equal(openSteps.has(key), false, `duplicate step ${key}`)
+        openSteps.add(key)
+        break
+      }
+      case 'step/end': {
+        const key = `${event.data.turn}:${event.data.step}`
+        assert.equal(openSteps.delete(key), true, `missing step ${key}`)
+        break
+      }
+      case 'tool/call':
+        callCounts.set(event.data.callId, (callCounts.get(event.data.callId) ?? 0) + 1)
+        break
+      case 'tool/result':
+        for (const result of getToolResults(event.data.message)) {
+          resultCounts.set(
+            result.toolCallId,
+            (resultCounts.get(result.toolCallId) ?? 0) + 1,
+          )
+        }
+        break
+    }
+  }
+
+  assert.equal(openTurns.size, 0, 'open turns')
+  assert.equal(openSteps.size, 0, 'open steps')
+  assert.deepEqual([...callCounts.keys()].sort(), [...resultCounts.keys()].sort())
+  for (const [callId, count] of callCounts) {
+    assert.equal(count, 1, `tool call ${callId} count`)
+  }
+  for (const [callId, count] of resultCounts) {
+    assert.equal(count, 1, `tool result ${callId} count`)
+  }
 }
 
 void test('tool loop appends boundaries and derives the next request', async () => {
@@ -192,4 +244,154 @@ void test('repair closes an open turn and its dangling tool call', () => {
     .at(0)
   assert.equal(toolResult?.isError, true)
   assert.equal(toolResult?.toolCallId, 'dangling-1')
+})
+
+void test('turn/step boundaries close and every tool call has one result', async () => {
+  const llm = createLlmRuntime([
+    createScriptedLlmAdapter('scripted', [
+      {
+        text: 'Calling add twice.',
+        toolCalls: [
+          { id: 'call-1', name: 'add', arguments: JSON.stringify({ a: 1, b: 2 }) },
+          { id: 'call-2', name: 'add', arguments: JSON.stringify({ a: 3, b: 4 }) },
+        ],
+        finishReason: 'tool-call',
+      },
+      { text: 'Both additions are done.', finishReason: 'stop' },
+    ]),
+  ])
+  const agent = agentWith(llm)
+
+  const result = await agent.run('Add two pairs of numbers.')
+
+  assert.equal(result.status, 'completed')
+  assertClosedBoundaries(agent.session.events)
+  assert.equal(
+    agent.session.events.filter((event) => event.type === 'tool/call').length,
+    2,
+  )
+  assert.equal(
+    agent.session.events.filter((event) => event.type === 'tool/result').length,
+    2,
+  )
+})
+
+void test('repair and replay preserve derived messages', () => {
+  const session = createSession()
+  session.append('turn/start', { turn: 1 })
+  session.append('step/start', { turn: 1, step: 1 })
+  session.append('user/message', {
+    turn: 1,
+    step: 1,
+    message: createLlmMessage('user', [{ type: 'text', text: 'Dangling call' }]),
+  })
+  session.append('assistant/message', {
+    turn: 1,
+    step: 1,
+    finishReason: 'tool-call',
+    message: createLlmMessage('assistant', [
+      {
+        type: 'tool-call',
+        id: 'replay-call-1',
+        name: 'add',
+        arguments: '{"a":1,"b":2}',
+      },
+    ]),
+  })
+
+  const beforeRepair = session.deriveMessages()
+  const appended = session.repair({ kind: 'interrupted' })
+  assert.ok(appended.length > 0)
+  const afterRepair = session.deriveMessages()
+  assert.deepEqual(afterRepair.slice(0, beforeRepair.length), beforeRepair)
+
+  const replayed = createSession({ seed: session.events })
+  assert.deepEqual(replayed.events, session.events)
+  assert.deepEqual(replayed.deriveMessages(), afterRepair)
+  assert.equal(replayed.openFrame(), undefined)
+})
+
+void test('new tool runs without changing agent-loop', async () => {
+  const multiply = defineTool<{ a: number; b: number }, { product: number }>({
+    name: 'multiply',
+    description: 'Multiply two numbers.',
+    execute: async (input) => ({ product: input.a * input.b }),
+  })
+  const llm = createLlmRuntime([
+    createScriptedLlmAdapter('scripted', [
+      {
+        text: 'Calling multiply.',
+        toolCalls: [
+          {
+            id: 'multiply-1',
+            name: 'multiply',
+            arguments: JSON.stringify({ a: 6, b: 7 }),
+          },
+        ],
+        finishReason: 'tool-call',
+      },
+      { text: 'The product is 42.', finishReason: 'stop' },
+    ]),
+  ])
+  const agent = agentWith(llm, createToolRegistry([multiply]))
+
+  const result = await agent.run('What is 6 times 7?')
+
+  assert.equal(result.status, 'completed')
+  assert.equal(result.response, 'The product is 42.')
+  assertClosedBoundaries(agent.session.events)
+  const toolResult = agent.session.events
+    .flatMap((event) =>
+      event.type === 'tool/result' ? getToolResults(event.data.message) : [],
+    )
+    .at(0)
+  assert.equal(toolResult?.name, 'multiply')
+  assert.match(toolResult?.content ?? '', /"product":42/)
+})
+
+void test('consecutive tool failures stop before maxSteps', async () => {
+  let calls = 0
+  const llm = createLlmRuntime([
+    createScriptedLlmAdapter('scripted', (_request, index): ScriptedTurn => {
+      calls += 1
+      return {
+        text: `Attempt ${index + 1}.`,
+        toolCalls: [
+          { id: `fail-${index + 1}`, name: 'fail', arguments: '{}' },
+        ],
+        finishReason: 'tool-call',
+      }
+    }),
+  ])
+  const fail = defineTool<Record<string, never>, { ok: boolean }>({
+    name: 'fail',
+    description: 'Always fails.',
+    execute: async () => {
+      throw new Error('boom')
+    },
+  })
+  const agent = createAgent({
+    name: 'Failure Agent',
+    provider: 'scripted',
+    model: 'test-model',
+    llm,
+    scope,
+    tools: createToolRegistry([fail]),
+    maxSteps: 6,
+  })
+
+  const result = await agent.run('Keep calling the failing tool.')
+
+  assert.equal(result.status, 'tool-failures')
+  assert.equal(calls, 3)
+  assert.ok(calls < 6)
+  assert.equal(
+    agent.session.events.filter((event) => event.type === 'step/start').length,
+    3,
+  )
+  assertClosedBoundaries(agent.session.events)
+
+  const end = agent.session.events.filter((event) => event.type === 'turn/end').at(-1)
+  if (end?.type !== 'turn/end') assert.fail('missing turn/end')
+  assert.equal(end.data.reason.kind, 'tool-failure-limit')
 })

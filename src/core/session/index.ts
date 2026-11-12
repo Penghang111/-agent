@@ -1,9 +1,8 @@
 /**
  * Append-only Session log and in-memory store.
  *
- * Events are the only mutable input. Every read model (messages, surface,
- * request header, tool declarations) is folded on demand from the log, so a
- * fork/replay cannot drift from durable state.
+ * Events are the only mutable input. Model history is derived on demand from
+ * the log, so replay cannot drift from durable state.
  */
 
 import { cloneJson, createId, deepFreeze } from '../../utils'
@@ -53,7 +52,6 @@ function createHeader(options: SessionOptions = {}): SessionHeader {
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     ...(options.title === undefined ? {} : { title: options.title }),
     ...(options.parentSession === undefined ? {} : { parentSession: options.parentSession }),
-    ...(options.isSeeded === true ? { isSeeded: true } : {}),
   })
 }
 
@@ -67,21 +65,16 @@ export class Session {
   readonly header: SessionHeader
   private readonly log: SessionEvent[]
   private readonly listeners = new Set<SessionEventListener>()
-  private readonly inherited: number
 
-  constructor(header: SessionHeader, seed: readonly SessionEvent[] = [], inheritedEventCount = 0) {
+  constructor(header: SessionHeader, seed: readonly SessionEvent[] = []) {
     if (header.version !== SESSION_FORMAT_VERSION) {
       throw new Error(
         `Unsupported session format ${header.version}; expected ${SESSION_FORMAT_VERSION}`,
       )
     }
     if (header.id.trim().length === 0) throw new Error('Session id must not be empty')
-    if (inheritedEventCount < 0 || inheritedEventCount > seed.length) {
-      throw new Error('inheritedEventCount must be within the seed length')
-    }
     this.header = Object.freeze({ ...header })
     this.log = sealSeed(seed)
-    this.inherited = inheritedEventCount
   }
 
   get id(): SessionId {
@@ -91,11 +84,6 @@ export class Session {
   /** Number of durable events. The next event receives this seq. */
   get seq(): SessionSeq {
     return this.log.length
-  }
-
-  /** Number of events copied from a parent at fork time. */
-  get inheritedEventCount(): number {
-    return this.inherited
   }
 
   /** Read-only view of the append-only log. */
@@ -180,7 +168,7 @@ export class Session {
 /** Create a standalone session (not registered in a store). */
 export function createSession(options: SessionOptions = {}): Session {
   const seed = options.seed ?? []
-  return new Session(createHeader(options), seed, options.inheritedEventCount ?? 0)
+  return new Session(createHeader(options), seed)
 }
 
 /** In-memory session registry. */

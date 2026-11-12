@@ -1,16 +1,11 @@
 /**
  * Session event vocabulary and read-model types.
  *
- * The log is the source of truth. Messages, request headers, tool history and
- * the surface are projections over the same ordered event stream.
+ * The log is the source of truth. Model history is derived on demand from the
+ * same ordered event stream.
  */
 
-import type {
-  LlmFinishReason,
-  LlmMessage,
-  LlmToolSchema,
-  LlmUsage,
-} from '../llm'
+import type { LlmFinishReason, LlmMessage, LlmUsage } from '../llm'
 
 /** Stable session identifier. */
 export type SessionId = string
@@ -29,8 +24,6 @@ export interface SessionHeader {
   readonly cwd?: string
   readonly title?: string
   readonly parentSession?: SessionId
-  /** True when the session starts from another session's prefix. */
-  readonly isSeeded?: boolean
 }
 
 /** Why a turn closed. */
@@ -39,7 +32,7 @@ export type TurnEndReasonKind =
   | 'aborted'
   | 'error'
   | 'max-steps'
-  | 'forked'
+  | 'tool-failure-limit'
   | 'interrupted'
 
 /** Structured turn terminator. */
@@ -47,23 +40,6 @@ export interface TurnEndReason {
   readonly kind: TurnEndReasonKind
   readonly message?: string
 }
-
-/** Provider/model settings captured for a request. */
-export interface RequestConfig {
-  readonly provider: string
-  readonly model: string
-  readonly temperature?: number
-  readonly maxTokens?: number
-}
-
-/** A folded request header, suitable for replay and tool-history projection. */
-export interface RequestHeader {
-  readonly config: RequestConfig
-  readonly tools?: readonly LlmToolSchema[]
-}
-
-/** Why a request header was emitted. */
-export type RequestHeaderReason = 'initial' | 'change' | 'resume' | 'fork'
 
 /**
  * Event payloads keyed by durable event name. Slash-separated names follow the
@@ -103,14 +79,6 @@ export interface SessionEventMap {
     readonly step: number
     readonly message: LlmMessage
   }
-  'request/header': {
-    readonly header: RequestHeader
-    readonly reason: RequestHeaderReason
-  }
-  'session/end-seed': {
-    readonly parentSession?: SessionId
-    readonly boundary: SessionSeq | null
-  }
 }
 
 /** Every durable event name. */
@@ -126,23 +94,14 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
   }
 }[T]
 
-/** Message-producing event names, in surface-projection order. */
-export type SurfaceEventType =
-  | 'system/message'
-  | 'user/message'
-  | 'assistant/message'
-  | 'tool/result'
-
 /** Options for creating a session. */
 export interface SessionOptions {
   readonly id?: SessionId
   readonly cwd?: string
   readonly title?: string
   readonly parentSession?: SessionId
-  readonly isSeeded?: boolean
-  /** Prefix copied into a fork; must have contiguous, zero-based seq values. */
+  /** Seed prefix; must have contiguous, zero-based seq values. */
   readonly seed?: readonly SessionEvent[]
-  readonly inheritedEventCount?: number
 }
 
 /** Alias kept for callers that used the skeleton's name. */

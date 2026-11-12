@@ -52,6 +52,7 @@ export function projectTurnRequest(input: TurnProjectionInput): LoopTurnRequest 
       provider: selection.provider,
       model: selection.model,
       maxSteps: config.maxSteps ?? 8,
+      maxConsecutiveToolFailures: config.maxConsecutiveToolFailures ?? 3,
       systemPrompt,
       ...(selection.temperature === undefined
         ? {}

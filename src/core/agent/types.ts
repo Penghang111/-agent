@@ -24,6 +24,8 @@ export interface AgentConfig {
   /** Override the assembled system prompt. */
   readonly systemPrompt?: string
   readonly maxSteps?: number
+  /** Stop a turn after this many consecutive failed tool results. */
+  readonly maxConsecutiveToolFailures?: number
   readonly temperature?: number
   readonly maxTokens?: number
   readonly cwd?: string

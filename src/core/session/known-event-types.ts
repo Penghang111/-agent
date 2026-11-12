@@ -5,10 +5,7 @@
  * applying projections or repair logic.
  */
 
-import type {
-  SessionEventType,
-  SurfaceEventType,
-} from './types'
+import type { SessionEventType } from './types'
 
 /** All event names understood by this runtime. */
 export const KNOWN_SESSION_EVENT_TYPES = [
@@ -21,8 +18,6 @@ export const KNOWN_SESSION_EVENT_TYPES = [
   'assistant/message',
   'tool/call',
   'tool/result',
-  'request/header',
-  'session/end-seed',
 ] as const satisfies readonly SessionEventType[]
 
 /** Runtime/type-level narrowing helper. */
@@ -31,7 +26,7 @@ export type KnownSessionEventType = (typeof KNOWN_SESSION_EVENT_TYPES)[number]
 /** Human-readable metadata for docs, diagnostics and future migrations. */
 export interface SessionEventTypeDescriptor {
   readonly type: SessionEventType
-  readonly category: 'turn' | 'step' | 'message' | 'tool' | 'header' | 'seed'
+  readonly category: 'turn' | 'step' | 'message' | 'tool'
   readonly messageEvent: boolean
   readonly description: string
 }
@@ -94,18 +89,6 @@ export const SESSION_EVENT_TYPE_DESCRIPTORS: Readonly<
     messageEvent: true,
     description: 'A tool outcome projected back to the model.',
   },
-  'request/header': {
-    type: 'request/header',
-    category: 'header',
-    messageEvent: false,
-    description: 'Provider/model/tool settings for subsequent requests.',
-  },
-  'session/end-seed': {
-    type: 'session/end-seed',
-    category: 'seed',
-    messageEvent: false,
-    description: 'Marks a copied prefix as inherited seed history.',
-  },
 })
 
 /** Registry facade for migrations/tests. */
@@ -113,7 +96,7 @@ export interface SessionEventTypeRegistry {
   has(type: string): boolean
   describe(type: SessionEventType): SessionEventTypeDescriptor
   list(): readonly SessionEventTypeDescriptor[]
-  messageTypes(): readonly SurfaceEventType[]
+  messageTypes(): readonly SessionEventType[]
 }
 
 /** Type guard over an arbitrary string. */
@@ -137,6 +120,6 @@ export function createEventTypeRegistry(): SessionEventTypeRegistry {
     },
     list: () => list,
     messageTypes: () =>
-      list.filter((entry) => entry.messageEvent).map((entry) => entry.type as SurfaceEventType),
+      list.filter((entry) => entry.messageEvent).map((entry) => entry.type),
   }
 }

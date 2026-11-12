@@ -1,15 +1,16 @@
 # agent-harness
 
-一个可运行的 TypeScript Agent 运行时内核，按课程项目的目录结构组织。实现参考
+一个学习型自研的 TypeScript Agent 运行时精简实现，参考
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) `packages/core`
-的 turn/step 与事件溯源机制，但保留精简实现，不是官方 monorepo 的分支。
+的 turn/step 与事件溯源机制。`UPSTREAM.json` 写明 not a fork or full port，本项目不是
+官方 monorepo 的分支。
 
 核心目标是把“智能体运行时”真正跑起来，而不只是接口占位：
 
 - **事件溯源 Session**：append-only 事件日志是唯一事实来源，模型历史由日志推导。
 - **顺序队列 Agent**：`followup()`、`steer()`、`inject()` 分别进入下一 turn / 下一步，取消时清空收件箱。
 - **turn/step 循环**：一个 turn 可包含多个 step；每个 step 是一次模型流式请求和可选的工具批次。
-- **流式 LLM 适配器**：核心只依赖 `LlmAdapter.stream()`，自带 Scripted / Echo 离线适配器。
+- **流式 LLM 适配器**：核心只依赖 `LlmAdapter.stream()`，自带 Scripted / Function / Echo 离线适配器。
 - **工具调用**：注册、JSON 参数解析、错误结果回投和 `tool/call` / `tool/result` 日志。
 - **repair**：未闭合的 turn、step 和缺失的工具结果用合成事件补齐。
 - **可观测事件**：直接订阅 `session.onEvent()`，Agent 层不维护第二套事件系统。
@@ -45,10 +46,11 @@ agent-harness/
 
 ```bash
 npm install
-npm run typecheck
-npm test
+npm run check && npm run build
 npm run demo
 ```
+
+`check` 已包含 typecheck、测试和 demo；`build` 产出 `dist/`。
 
 `npm run demo` 使用离线脚本适配器完成一次真实工具调用，并验证：
 
@@ -58,7 +60,8 @@ npm run demo
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-也可以运行 `npm run check`，先严格类型检查再执行测试和示例。
+`npm run check` 会先做严格类型检查，再执行 8 个离线契约测试和示例；全部通过后再运行
+`npm run build`。
 
 ## 核心数据流
 
@@ -106,7 +109,7 @@ turn/start
   step/start             有工具调用或新 steer/inject 时继续
   ...
   step/end
-turn/end                  completed / aborted / failed / max-steps
+turn/end                  completed / aborted / failed / max-steps / tool-failures
 ```
 
 模型下一次请求只调用 `session.deriveMessages()`，不维护第二份可变消息数组。
@@ -130,7 +133,7 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | --- | --- |
 | `src/index.ts` | 公共入口，统一导出各模块，提供 `HarnessDescriptor`、`createAgentHarness()`。 |
 | `src/main.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志。 |
-| `src/tests/runtime.test.ts` | 4 个契约测试：工具循环、队列、取消、repair。 |
+| `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
 | `src/core/llm/types.ts` | 消息/内容块、请求、流式 chunk、`LlmAdapter`、`LlmRuntime`、`LlmContext`。 |
 | `src/core/llm/message.ts` | `createLlmMessage()`、工具结果消息、`assembleAssistantMessage()`、文本/调用提取。 |
 | `src/core/llm/adapter.ts` | `AdapterRegistry`、Scripted / Echo / Function 适配器、缺失 provider 占位实现。 |
@@ -217,6 +220,7 @@ const agent = createAgent({
 - `followup` / `steer` / `inject` 的队列与唤醒差异；
 - 消息历史从事件日志推导；
 - LLM 流式适配器与工具调用回投；
+- 工具连续失败达到阈值时提前终止；
 - 未闭合 turn/step 的 repair。
 
 刻意未包含：
