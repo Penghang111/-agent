@@ -142,7 +142,8 @@ session → agent-loop → llm → agent
     core/scope/          每个 agent 的独立注册空间
     core/system-prompt/  段落注册 + 每轮渲染
     core/tools/          注册表 + 执行流水线（不含具体工具）
-    app/cli.ts           交互式终端（npm run chat）
+    app/cli.ts           交互式终端（npm run chat / chat:live）
+    env.d.ts             环境变量类型声明（DEEPSEEK_* / OPENAI_API_KEY）
     attachment/          内存附件（后续 fixture 载体，保留）
     main.ts              demo 入口（npm run demo）
     index.ts             公共导出

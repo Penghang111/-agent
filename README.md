@@ -53,12 +53,26 @@ agent-harness/
 
 ## 快速开始
 
+### 离线（无需 API key）
+
 ```bash
 npm install
 npm run check && npm run build
 npm run demo
 npm run chat
 ```
+
+### 接入真实 provider
+
+```bash
+npm install
+cp .env.example .env   # 取消注释并填入 DEEPSEEK_API_KEY 等真实值
+npm run chat:live
+```
+
+`npm run chat:live` 通过 Node 22.9+ 内置的 `--env-file-if-exists=.env` 注入环境变量，
+不引入 `dotenv`；缺少对应 key 时会在启动阶段提示并退出。真实 provider 适配器在 W3
+完成后生效。
 
 `check` 已包含 typecheck、测试和 demo；`build` 产出 `dist/`。`npm run chat` 启动交互式 CLI，
 默认使用离线 Scripted 适配器，输入 `/exit` 退出，Ctrl+C 中止当前轮并退出。
@@ -144,7 +158,8 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | --- | --- |
 | `src/index.ts` | 公共入口，统一导出各模块，提供 `HarnessDescriptor`、`createAgentHarness()`。 |
 | `src/main.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志。 |
-| `src/app/cli.ts` | 交互式终端：同一 Session 多轮对话、流式 delta 打印、`/exit`、Ctrl+C 取消。 |
+| `src/app/cli.ts` | 交互式终端：同一 Session 多轮对话、流式 delta 打印、`/exit`、Ctrl+C 取消；live 模式启动时校验 API key。 |
+| `src/env.d.ts` | 环境变量类型声明（`DEEPSEEK_*` / `OPENAI_API_KEY`），只声明不读值。 |
 | `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
 | `src/tests/cli.test.ts` | CLI 离线冒烟测试：两轮上下文与事件边界闭合。 |
 | `docs/product-requirements.md` | 产品需求与验收台账：指标、里程碑状态和风险表。 |

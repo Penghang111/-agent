@@ -23,7 +23,8 @@ npm run typecheck   # 严格类型检查
 npm run build       # 输出到 dist/
 npm test            # 9 个运行时契约测试
 npm run demo        # 运行 src/main.ts 离线示例
-npm run chat        # 运行 src/app/cli.ts 交互式终端
+npm run chat        # 运行 src/app/cli.ts 交互式终端（离线，无需 key）
+npm run chat:live   # 加载 .env 后用真实 provider（W3 完成后生效）
 npm run check       # typecheck + test + demo
 ```
 
@@ -49,6 +50,7 @@ src/
 │   └── tools/            # 工具注册表
 ├── tests/                # 契约测试
 ├── utils/                # 通用工具
+├── env.d.ts              # 环境变量类型声明（只声明，不读值）
 ├── index.ts              # 公共导出
 └── main.ts               # 离线端到端示例
 ```

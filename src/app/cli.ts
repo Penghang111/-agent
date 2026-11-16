@@ -46,6 +46,23 @@ export interface ChatHarness {
 const DEFAULT_PROVIDER = 'scripted'
 
 /**
+ * Providers that need a real API key. Adapters are wired in W3; until then a
+ * configured provider still stops at the "not implemented" branch below.
+ */
+const LIVE_PROVIDER_KEYS: Readonly<Record<string, string>> = {
+  deepseek: 'DEEPSEEK_API_KEY',
+  openai: 'OPENAI_API_KEY',
+}
+
+/** Return the missing key name for a live provider, or undefined if ready. */
+function missingApiKey(provider: string): string | undefined {
+  const key = LIVE_PROVIDER_KEYS[provider]
+  if (key === undefined) return undefined
+  const value = process.env[key]
+  return value === undefined || value.trim().length === 0 ? key : undefined
+}
+
+/**
  * Offline chat script.
  *
  * It reports the latest user message and the number of user messages in the
@@ -162,6 +179,18 @@ function parseArgs(argv: readonly string[]): CliOptions {
 export async function runChat(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
   const options = parseArgs(argv)
   const provider = options.provider ?? DEFAULT_PROVIDER
+
+  const missingKey = missingApiKey(provider)
+  if (missingKey !== undefined) {
+    stdout.write(
+      `缺少 ${missingKey}：live 模式需要真实 API key。` +
+        '请先 cp .env.example .env 并填写，或通过环境变量注入后运行 npm run chat:live；' +
+        '离线模式 npm run chat 不需要任何 key。\n',
+    )
+    process.exitCode = 1
+    return
+  }
+
   if (provider !== 'scripted' && provider !== 'echo') {
     stdout.write(`该 provider 尚未实现：${provider}\n`)
     process.exitCode = 1
