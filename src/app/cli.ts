@@ -25,6 +25,7 @@ import type {
   Session,
 } from '../index'
 import { createDeepSeekAdapter } from '../plugins/providers/deepseek'
+import { createWebsearchTool } from '../plugins/tools/websearch'
 import { createObservingLlmAdapter } from './llm-observe'
 
 export interface ChatOptions {
@@ -135,7 +136,7 @@ export function createChatAgent(options: ChatOptions = {}): ChatHarness {
   const provider = options.provider ?? DEFAULT_PROVIDER
   const model = options.model ?? defaultModel(provider)
   const scope = createScope('chat', { metadata: { purpose: 'interactive-cli' } })
-  const tools = createToolRegistry([])
+  const tools = createToolRegistry([createWebsearchTool()])
   const llm =
     options.llm ??
     createDefaultLlm(provider, model, options.onDelta ?? (() => undefined))

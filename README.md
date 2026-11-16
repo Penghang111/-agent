@@ -12,6 +12,7 @@
 - **turn/step 循环**：一个 turn 可包含多个 step；每个 step 是一次模型流式请求和可选的工具批次。
 - **流式 LLM 适配器**：核心只依赖 `LlmAdapter.stream()`，自带 Scripted / Function / Echo 离线适配器。
 - **真实 provider 插件**：`src/plugins/providers/deepseek/` 用 Node 全局 `fetch` + SSE 接入 DeepSeek，核心保持 provider 中立。
+- **Websearch 工具**：`src/plugins/tools/websearch.ts` 注册 `websearch`，默认免 key 的 HN 公开搜索，输出 `{ provider, results }`，解析逻辑有 fixture 离线测试。
 - **工具调用**：注册、JSON 参数解析、错误结果回投和 `tool/call` / `tool/result` 日志。
 - **repair**：未闭合的 turn、step 和缺失的工具结果用合成事件补齐。
 - **可观测事件**：直接订阅 `session.onEvent()`，Agent 层不维护第二套事件系统。
@@ -25,8 +26,10 @@ agent-harness/
 │   ├── app/                    # 交互式 CLI
 │   ├── plugins/
 │   │   ├── attachment/         # 内存附件
-│   │   └── providers/
-│   │       └── deepseek/       # DeepSeek SSE 适配器
+│   │   ├── providers/
+│   │   │   └── deepseek/       # DeepSeek SSE 适配器
+│   │   └── tools/
+│   │       └── websearch.ts    # websearch 工具（HN 公开搜索）
 │   ├── core/
 │   │   ├── agent/              # 队列与驱动
 │   │   ├── agent-loop/         # turn/step 循环
@@ -41,6 +44,8 @@ agent-harness/
 │   └── main.ts                 # 离线端到端示例
 ├── docs/
 │   └── product-requirements.md # 产品需求与验收台账
+├── fixtures/
+│   └── websearch/sample.json   # websearch 真实搜索样本（离线测试）
 ├── .editorconfig
 ├── .env.example
 ├── .gitignore
@@ -90,7 +95,7 @@ npm run chat:live
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 12 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 15 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -168,6 +173,8 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
 | `src/tests/cli.test.ts` | CLI 离线冒烟测试：两轮上下文与事件边界闭合。 |
 | `src/tests/deepseek-sse.test.ts` | DeepSeek SSE 离线测试：录制样本映射、分片一致性、缺 key 报错。 |
+| `src/tests/websearch.test.ts` | websearch 离线测试：真实 fixture 解析出 5 条 title/url/snippet、畸形输入报错、注册表登记。 |
+| `src/plugins/tools/websearch.ts` | `websearch` 工具：`defineTool` + provider 接口 + HN 公开搜索 + 纯解析函数。 |
 | `src/plugins/providers/deepseek/adapter.ts` | DeepSeek `LlmAdapter`：fetch + SSE 流，转发 `AbortSignal`，零第三方依赖。 |
 | `src/plugins/providers/deepseek/sse.ts` | 纯 SSE 解析器：文本/usage/工具调用/终止/错误 chunk。 |
 | `src/plugins/providers/deepseek/index.ts` | `createDeepSeekAdapter()` 与 SSE 解析器导出。 |
@@ -195,6 +202,19 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/core/system-prompt/index.ts` | `assembleSystemPrompt()`、工具索引与环境段落生成。 |
 | `src/plugins/attachment/index.ts` | 内存附件存储与 `renderAttachments()` 文本投影。 |
 | `src/utils/index.ts` | ID、JSON 克隆/深冻结、截断、abort 检查、deferred、工具输出序列化。 |
+
+## Websearch 工具
+
+`src/plugins/tools/websearch.ts` 通过 `createWebsearchTool()` 导出，CLI 已注册到
+`createToolRegistry([...])`；`agent-loop/` 零改动。
+
+- 默认 provider：`hackernews`（HN Algolia 公开 API，免 key，串行调用 + 1 秒最小间隔，`limit` 1–10）
+- 输出：`{ provider, results: [{ title, url, snippet }] }`
+- 解析：`parseHackerNewsSearchResponse()` 为纯函数；`fixtures/websearch/sample.json`
+  是真实搜索样本，测试不联网
+- 接入 Tavily / Serper：实现 `WebsearchProvider` 接口，通过
+  `createWebsearchTool({ providers, defaultProvider })` 注入；key 由调用方从环境读取，
+  工具不写死、不打印
 
 ## 后续接爬虫 Agent
 

@@ -21,7 +21,7 @@
 ```bash
 npm run typecheck   # 严格类型检查
 npm run build       # 输出到 dist/
-npm test            # 12 个运行时契约测试
+npm test            # 15 个运行时契约测试
 npm run demo        # 运行 src/main.ts 离线示例
 npm run chat        # 运行 src/app/cli.ts 交互式终端（离线，无需 key）
 npm run chat:live   # 加载 .env 后用 DeepSeek 真实适配器
@@ -41,8 +41,10 @@ src/
 ├── app/                  # 交互式 CLI
 ├── plugins/
 │   ├── attachment/       # 内存附件
-│   └── providers/
-│       └── deepseek/     # DeepSeek SSE 适配器（fetch，零依赖）
+│   ├── providers/
+│   │   └── deepseek/     # DeepSeek SSE 适配器（fetch，零依赖）
+│   └── tools/
+│       └── websearch.ts  # websearch 工具（HN 公开搜索 + fixture 测试）
 ├── core/
 │   ├── agent/            # 队列、driver、turn 请求投影
 │   ├── agent-loop/       # turn/step 执行循环与工具批次
@@ -56,6 +58,8 @@ src/
 ├── env.d.ts              # 环境变量类型声明（只声明，不读值）
 ├── index.ts              # 公共导出
 └── main.ts               # 离线端到端示例
+
+fixtures/websearch/       # websearch 真实搜索样本（离线测试）
 ```
 
 ## 运行时分层
@@ -196,7 +200,7 @@ interface LlmAdapter {
 
 一次修改至少满足：
 
-1. `npm run check` 通过（typecheck + 12/12 tests + demo）。
+1. `npm run check` 通过（typecheck + 15/15 tests + demo）。
 2. `npm run build` 通过。
 3. `npm run demo` 输出 `status: 'completed'` 和 `The sum is 5.`。
 4. 新增行为有对应测试；修改队列或事件顺序时必须同步更新契约测试。
