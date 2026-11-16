@@ -7,10 +7,11 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc",
-    "demo": "ts-node src/main.ts",
-    "chat": "ts-node src/app/cli.ts",
-    "chat:live": "node --env-file-if-exists=.env -r ts-node/register src/app/cli.ts --provider deepseek",
-    "check": "tsc --noEmit && node -r ts-node/register --test src/tests/*.test.ts && ts-node src/main.ts"
+    "demo": "ts-node src/demo.ts",
+    "prompt": "node --env-file-if-exists=.env -r ts-node/register src/main.ts prompt",
+    "chat": "node -r ts-node/register src/main.ts",
+    "chat:live": "node --env-file-if-exists=.env -r ts-node/register src/main.ts --provider deepseek",
+    "check": "tsc --noEmit && node -r ts-node/register --test src/tests/*.test.ts && ts-node src/demo.ts"
   },
   "keywords": [],
   "author": "",
@@ -22,5 +23,8 @@
     "typescript": "^5.9.3"
   },
   "type": "commonjs",
-  "types": "dist/index.d.ts"
+  "types": "dist/index.d.ts",
+  "bin": {
+    "dsh": "./dist/main.js"
+  }
 }

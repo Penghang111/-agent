@@ -34,6 +34,7 @@
 | M7 | DeepSeek provider 插件 + attachment 归位 `plugins/` | 已完成（2026-11-16） |
 | M8 | Websearch 工具：`defineTool` + provider 接口 + HN 公开搜索 + fixture 离线测试 | 已完成（2026-11-16；真实 HN 调用验证） |
 | M9 | websearch 工具 + CLI + 真实 provider 链路 | 已完成（2026-11-16；DeepSeek 实际调用 websearch 并回答） |
+| M10 | app 重构：config/runtime/prompt/trace/index + dsh / prompt 模式 | 已完成（2026-11-16；16/16，core/plugins/tests 0 改动） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
@@ -59,3 +60,4 @@
 2026-11-16 真实链路验证：使用真实 `DEEPSEEK_API_KEY` 运行 `npm run chat:live`，完成一轮真实流式对话，R7 关闭。
 2026-11-16 websearch：`fixtures/websearch/sample.json` 为真实 HN Algolia 响应（query=TypeScript，5 条）；离线测试 3 项通过（5 条结果字段、畸形输入、注册表）；真实 HN 单次调用返回 3 条；`agent-loop/` 改动 0 文件。
 2026-11-16 收口：`build` 改为 `clean + tsc`，清理后 dist 108 个产物与 36 个源码文件一一对应、无缺失/多余；新增 websearch 离线 E2E 测试（tool/call 1 条、tool/result 1 条、边界闭合），全量 16/16；真实 `chat:live` 中 DeepSeek 调用 websearch（limit=10）并基于结果回答，输出未打印 key。
+2026-11-16 app 重构：拆出 `app/{config,runtime,prompt,trace,index}.ts`，新增 `dsh` 与 prompt 模式；`main.ts` 变薄、旧 demo 迁 `src/demo.ts`；`cli.ts` 保留兼容 shim（因测试仍 import，且本轮禁止改 tests）。实测 Ctrl+C 退出码 130、缺 key/未知 provider 在 readline 前退出 1、prompt stdout 只有正文、trace 9 行合法 JSON 且无 key / prompt 正文；16/16 测试通过，core/plugins/tests 0 改动。

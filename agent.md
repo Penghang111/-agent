@@ -22,9 +22,11 @@
 npm run typecheck   # 严格类型检查
 npm run build       # 先清空 dist/ 再 tsc 输出
 npm test            # 16 个运行时契约测试
-npm run demo        # 运行 src/main.ts 离线示例
-npm run chat        # 运行 src/app/cli.ts 交互式终端（离线，无需 key）
+npm run demo        # 运行 src/demo.ts 离线示例
+npm run prompt      # 单次 prompt（src/main.ts prompt）；-- 追加参数
+npm run chat        # 运行 src/main.ts 交互式终端（离线，无需 key）
 npm run chat:live   # 加载 .env 后用 DeepSeek 真实适配器
+./dsh               # 同 npm run chat；dsh --help 查看用法
 npm run check       # typecheck + test + demo
 ```
 
@@ -38,7 +40,14 @@ npm run check && npm run build
 
 ```text
 src/
-├── app/                  # 交互式 CLI
+├── app/
+│   ├── index.ts          # main(argv): help / prompt / interactive
+│   ├── config.ts         # argv + provider/key 校验
+│   ├── runtime.ts        # Agent/Session/tools/LLM 装配
+│   ├── prompt.ts         # 单次 prompt 执行
+│   ├── trace.ts          # JSONL trace（.dsh/traces）
+│   ├── llm-observe.ts    # 流式观察装饰器
+│   └── cli.ts            # 兼容 shim（旧测试导入）
 ├── plugins/
 │   ├── attachment/       # 内存附件
 │   ├── providers/
@@ -57,8 +66,10 @@ src/
 ├── utils/                # 通用工具
 ├── env.d.ts              # 环境变量类型声明（只声明，不读值）
 ├── index.ts              # 公共导出
-└── main.ts               # 离线端到端示例
+├── demo.ts               # 离线端到端示例
+└── main.ts               # CLI 薄入口（只调用 app main）
 
+dsh                       # 本地启动脚本
 fixtures/websearch/       # websearch 真实搜索样本（离线测试）
 ```
 
@@ -66,13 +77,18 @@ fixtures/websearch/       # websearch 真实搜索样本（离线测试）
 
 ```text
 src/main.ts
-  -> createAgent()
-    -> core/agent/dispatch.ts       队列 + 单 driver
-    -> core/agent/projection.ts     生成 LoopTurnRequest
-      -> core/agent-loop/index.ts   turn/step 生命周期
-        -> core/llm                 流式模型请求
-        -> core/tools               工具注册与 schema
-        -> core/session             事件落库
+  -> src/app/index.ts               help / prompt / interactive
+    -> src/app/config.ts            argv + provider/key 校验
+    -> src/app/runtime.ts           Agent/Session/tools/LLM 装配
+    -> src/app/prompt.ts            单次 prompt
+    -> src/app/trace.ts             JSONL trace
+      -> createAgent()
+        -> core/agent/dispatch.ts       队列 + 单 driver
+        -> core/agent/projection.ts     生成 LoopTurnRequest
+          -> core/agent-loop/index.ts   turn/step 生命周期
+            -> core/llm                 流式模型请求
+            -> core/tools               工具注册与 schema
+            -> core/session             事件落库
 ```
 
 依赖方向从上到下。底层模块不要反向 import `agent`，否则会形成循环依赖。

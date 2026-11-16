@@ -23,7 +23,14 @@
 ```text
 agent-harness/
 ├── src/
-│   ├── app/                    # 交互式 CLI
+│   ├── app/
+│   │   ├── index.ts            # main(argv): help / prompt / interactive
+│   │   ├── config.ts           # argv、provider 白名单、key 校验
+│   │   ├── runtime.ts          # Agent/Session/tools/LLM 装配
+│   │   ├── prompt.ts           # 单次 prompt 执行
+│   │   ├── trace.ts            # JSONL trace（.dsh/traces）
+│   │   ├── llm-observe.ts      # 流式观察装饰器
+│   │   └── README.md           # app 层职责与依赖方向
 │   ├── plugins/
 │   │   ├── attachment/         # 内存附件
 │   │   ├── providers/
@@ -41,7 +48,9 @@ agent-harness/
 │   ├── tests/                  # 运行时契约测试
 │   ├── utils/
 │   ├── index.ts                # 公共导出
-│   └── main.ts                 # 离线端到端示例
+│   ├── demo.ts                 # 离线端到端示例
+│   └── main.ts                 # CLI 薄入口（只调用 app main）
+├── dsh                         # 本地启动脚本
 ├── docs/
 │   └── product-requirements.md # 产品需求与验收台账
 ├── fixtures/
@@ -69,6 +78,8 @@ npm install
 npm run check && npm run build
 npm run demo
 npm run chat
+./dsh
+./dsh prompt "用一句话介绍你自己"
 ```
 
 ### 接入真实 provider
@@ -86,8 +97,10 @@ npm run chat:live
 
 `check` 已包含 typecheck、测试和 demo；`build` 先清空 `dist/` 再产出，避免陈旧产物。`npm run chat` 启动交互式 CLI，
 默认使用离线 Scripted 适配器，输入 `/exit` 退出，Ctrl+C 中止当前轮并退出。
+`./dsh` 是同一入口的本地脚本；`./dsh prompt "..."` 单次执行且 stdout 只有正文，
+`./dsh --help` 查看 Commands / Arguments / Options。
 
-`npm run demo` 使用离线脚本适配器完成一次真实工具调用，并验证：
+`npm run demo` 运行 `src/demo.ts`，使用离线脚本适配器完成一次真实工具调用，并验证：
 
 1. 注入提示 + followup 输入被同一 turn 的首个 step 消费；
 2. 模型首先发起 `add` 工具调用；
@@ -167,8 +180,15 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | 文件 | 职责与主要接口 |
 | --- | --- |
 | `src/index.ts` | 公共入口，统一导出各模块，提供 `HarnessDescriptor`、`createAgentHarness()`。 |
-| `src/main.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志。 |
-| `src/app/cli.ts` | 交互式终端：同一 Session 多轮对话、流式 delta 打印、`/exit`、Ctrl+C 取消；live 模式启动时校验 API key。 |
+| `src/main.ts` | 薄入口：只调用 `src/app/index.ts` 的 `main()`。 |
+| `src/demo.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志（`npm run demo`）。 |
+| `src/app/index.ts` | `main(argv)`：校验后分发 help / prompt / interactive；interactive 暂保留 readline。 |
+| `src/app/config.ts` | `parseArgs()` 纯解析 + provider 白名单 / 缺 key / `--config` 校验。 |
+| `src/app/runtime.ts` | `createRuntime()`：Agent/Session/tools/LLM 装配，暴露 `cancel` / `whenIdle` / `lastError`。 |
+| `src/app/prompt.ts` | `runOnce()`：单次执行，正文写 stdout，错误写 stderr。 |
+| `src/app/trace.ts` | JSONL trace，默认 `.dsh/traces/<timestamp>.jsonl`，不写 key / prompt 正文。 |
+| `src/app/llm-observe.ts` | 流式观察装饰器：转发全部 chunk，同时暴露 `text-delta`。 |
+| `src/app/cli.ts` | 兼容 shim：仅为现有测试保留 `createChatAgent` 导入。 |
 | `src/env.d.ts` | 环境变量类型声明（`DEEPSEEK_*` / `OPENAI_API_KEY`），只声明不读值。 |
 | `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
 | `src/tests/cli.test.ts` | CLI 离线冒烟测试：两轮上下文与事件边界闭合。 |

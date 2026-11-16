@@ -146,15 +146,22 @@ session → agent-loop → llm → agent
     core/scope/          每个 agent 的独立注册空间
     core/system-prompt/  段落注册 + 每轮渲染
     core/tools/          注册表 + 执行流水线（不含具体工具）
-    app/cli.ts           交互式终端（npm run chat / chat:live）
+    app/index.ts         app 入口（help / prompt / interactive）
+    app/config.ts        argv 解析 + provider/key 校验
+    app/runtime.ts       Agent/Session/tools/LLM 装配
+    app/prompt.ts        单次 prompt 执行
+    app/trace.ts         JSONL trace（.dsh/traces）
     app/llm-observe.ts   app 层流式观察装饰器（onDelta）
+    app/cli.ts           兼容 shim（旧测试导入 createChatAgent）
     env.d.ts             环境变量类型声明（DEEPSEEK_* / OPENAI_API_KEY）
     plugins/attachment/  内存附件（后续 fixture 载体，保留）
     plugins/providers/   真实 provider 适配器（deepseek，零第三方依赖）
     plugins/tools/       具体工具插件（websearch：公开搜索 + 纯解析）
-    main.ts              demo 入口（npm run demo）
+    main.ts              CLI 薄入口（只调用 app main）
+    demo.ts              离线 demo（npm run demo）
     index.ts             公共导出
     tests/               契约测试
+  dsh                    本地启动脚本
   fixtures/websearch/    websearch 真实搜索样本（离线测试，不联网）
   docs/product-requirements.md   任务台账
   ```
