@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node -r ts-node/register --test src/tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc",
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc",
     "demo": "ts-node src/main.ts",
     "chat": "ts-node src/app/cli.ts",
     "chat:live": "node --env-file-if-exists=.env -r ts-node/register src/app/cli.ts --provider deepseek",

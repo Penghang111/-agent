@@ -10,15 +10,15 @@
 
 | 编号 | 指标 | 验收方式 | 当前值 | 状态 |
 | --- | --- | --- | --- | --- |
-| M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 2,438 行 / 上游 14,673 行 = 16.6% | 已达成 |
+| M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行 / 上游 14,673 = 16.6%；src 总计 4,917 行（app 333 / plugins 1,019） | 已达成 |
 | M-02 | 扩展成本 | 新增一个工具需改几个文件 | 1 个工具文件 + 1 处注册（CLI），agent-loop 0 改动；websearch 实测 | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 15/15 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 15 个（基线 4 个，+11） | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 16/16 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 16 个（基线 4 个，+12） | 已达成 |
 | M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-16 自检通过：三份文档与代码一致（含 CLI / 环境变量 / 插件） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
 
-数据说明：M-01 的本地值为 `src/core/**/*.ts` 行数，上游值为 `packages/core/*/src/**/*.ts` 行数，上游 commit `fcc0ad4`。M-03/M-04 来自 2026-11-16 的 `npm run check`。
+数据说明：M-01 的核心值为 `src/core/**/*.ts` 行数（本轮未变），`src` 总计含 app / plugins；上游值为 `packages/core/*/src/**/*.ts` 行数，上游 commit `fcc0ad4`。M-03/M-04 来自 2026-11-16 的 `npm run check` 实测。
 
 ## 3. 里程碑
 
@@ -30,9 +30,12 @@
 | M3 | 收尾：第四条终止条件（工具连续失败 N 次）+ seed/fork 残留 | 已完成（2026-11-12） |
 | M4 | 爬虫工具与配方 | 待开始（等课程安排，暂不执行） |
 | M5 | 交互式 CLI：app 层适配器装饰器 + 同一 Agent/Session 多轮对话 | 已完成（2026-11-16） |
-| M6 | 环境加载与 key 注入：内置 `--env-file-if-exists` + 启动校验 | 已完成（2026-11-16；真实 key 经 `chat:live` 验证） |
+| M6 | 环境加载与 key 注入：内置 `--env-file-if-exists` + 启动校验 | 已完成（2026-11-16；真实 key 经 `chat:live` 验证；收口见 M9） |
 | M7 | DeepSeek provider 插件 + attachment 归位 `plugins/` | 已完成（2026-11-16） |
 | M8 | Websearch 工具：`defineTool` + provider 接口 + HN 公开搜索 + fixture 离线测试 | 已完成（2026-11-16；真实 HN 调用验证） |
+| M9 | websearch 工具 + CLI + 真实 provider 链路 | 已完成（2026-11-16；DeepSeek 实际调用 websearch 并回答） |
+
+> 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
 ## 4. 风险与开放问题
 
@@ -44,8 +47,9 @@
 | R4 | 合规 | 后续爬虫可能碰到登录鉴权 / 反爬 / 用户协议限制 | 遵守 `robots.txt`、只抓公开数据、控制频率，必要时改用公开数据集 |
 | R5 | 文档漂移 | 多份文档（`AGENTS.md` / `agent.md` / `README.md` / 台账）可能随代码变化而过期 | 每轮按 `AGENTS.md` 第 12 节做一致性自检，发现即改 |
 | R6 | 未完成能力 | 已实现 DeepSeek provider；OpenAI 等其他 provider 仍未接入 | 未知 provider 启动即提示「尚未实现」；新增 provider 走 `plugins/providers/<name>/`，不进 core |
-| R7 | 真实链路 | 已关闭：2026-11-16 使用真实 `DEEPSEEK_API_KEY` 运行 `npm run chat:live`，完成一轮真实流式对话 | 后续修改 provider 时按同法复验；汇报只贴实际输出，不编造 |
+| R7 | 真实链路 | 已关闭：2026-11-16 使用真实 `DEEPSEEK_API_KEY` 运行 `npm run chat:live`，完成流式对话；同日再次以 websearch 场景复验 | 后续修改 provider 时按同法复验；汇报只贴实际输出，不编造，不打印 key |
 | R8 | 搜索范围 | 默认 `websearch` provider 仅覆盖 Hacker News 公开数据，不是通用网页搜索；Tavily / Serper 只预留 `WebsearchProvider` 接口 | 需要通用搜索时按接口注入 keyed provider；key 从环境读取，工具不写死不打印 |
+| R9 | 搜索源频率 / ToS | HN Algolia 公开 API 有速率限制与使用条款；高频调用可能被限流或封禁 | 串行调用、最小间隔 1 秒、`limit` 上限 10；只查公开信息，不绕反爬、不碰登录态 |
 
 2026-11-12 自检发现并修正：README 目录树漏列 `docs/` 与根目录文档；AGENTS 第 10 节对 `agent.md` 的描述已过期；session README 仍使用 `surface` 旧术语。
 2026-11-16 新增交互式 CLI 后，同步 AGENTS.md / README.md / agent.md 与台账，测试数更新为 9。
@@ -54,3 +58,4 @@
 2026-11-16 DeepSeek 插件：SSE 纯解析 3 个离线测试通过；本地 mock SSE 验证 fetch、usage、abort（服务端 socket 关闭）。`attachment` 已迁至 `src/plugins/attachment/`，全仓引用同步。
 2026-11-16 真实链路验证：使用真实 `DEEPSEEK_API_KEY` 运行 `npm run chat:live`，完成一轮真实流式对话，R7 关闭。
 2026-11-16 websearch：`fixtures/websearch/sample.json` 为真实 HN Algolia 响应（query=TypeScript，5 条）；离线测试 3 项通过（5 条结果字段、畸形输入、注册表）；真实 HN 单次调用返回 3 条；`agent-loop/` 改动 0 文件。
+2026-11-16 收口：`build` 改为 `clean + tsc`，清理后 dist 108 个产物与 36 个源码文件一一对应、无缺失/多余；新增 websearch 离线 E2E 测试（tool/call 1 条、tool/result 1 条、边界闭合），全量 16/16；真实 `chat:live` 中 DeepSeek 调用 websearch（limit=10）并基于结果回答，输出未打印 key。

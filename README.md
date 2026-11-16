@@ -84,7 +84,7 @@ npm run chat:live
 `src/plugins/providers/deepseek/` 的真实 SSE 适配器，默认 `deepseek-chat`；
 详见该目录的 README。
 
-`check` 已包含 typecheck、测试和 demo；`build` 产出 `dist/`。`npm run chat` 启动交互式 CLI，
+`check` 已包含 typecheck、测试和 demo；`build` 先清空 `dist/` 再产出，避免陈旧产物。`npm run chat` 启动交互式 CLI，
 默认使用离线 Scripted 适配器，输入 `/exit` 退出，Ctrl+C 中止当前轮并退出。
 
 `npm run demo` 使用离线脚本适配器完成一次真实工具调用，并验证：
@@ -95,7 +95,7 @@ npm run chat:live
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 15 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 16 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -174,6 +174,7 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/tests/cli.test.ts` | CLI 离线冒烟测试：两轮上下文与事件边界闭合。 |
 | `src/tests/deepseek-sse.test.ts` | DeepSeek SSE 离线测试：录制样本映射、分片一致性、缺 key 报错。 |
 | `src/tests/websearch.test.ts` | websearch 离线测试：真实 fixture 解析出 5 条 title/url/snippet、畸形输入报错、注册表登记。 |
+| `src/tests/websearch-e2e.test.ts` | websearch 离线 E2E：scripted tool-call → fixture provider → 最终回答，校验 tool 配对与 turn/step 边界。 |
 | `src/plugins/tools/websearch.ts` | `websearch` 工具：`defineTool` + provider 接口 + HN 公开搜索 + 纯解析函数。 |
 | `src/plugins/providers/deepseek/adapter.ts` | DeepSeek `LlmAdapter`：fetch + SSE 流，转发 `AbortSignal`，零第三方依赖。 |
 | `src/plugins/providers/deepseek/sse.ts` | 纯 SSE 解析器：文本/usage/工具调用/终止/错误 chunk。 |
