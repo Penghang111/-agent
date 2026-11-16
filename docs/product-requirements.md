@@ -29,6 +29,7 @@
 | M2 | 对齐：补 3 个契约测试、清残留、文档与代码一致 | 已完成 |
 | M3 | 收尾：第四条终止条件（工具连续失败 N 次）+ seed/fork 残留 | 已完成（2026-11-12） |
 | M4 | 爬虫工具与配方 | 待开始（等课程安排，暂不执行） |
+| M5 | 交互式 CLI：app 层适配器装饰器 + 同一 Agent/Session 多轮对话 | 已完成（2026-11-16） |
 
 ## 4. 风险与开放问题
 
@@ -42,3 +43,4 @@
 
 2026-11-12 自检发现并修正：README 目录树漏列 `docs/` 与根目录文档；AGENTS 第 10 节对 `agent.md` 的描述已过期；session README 仍使用 `surface` 旧术语。
 2026-11-16 新增交互式 CLI 后，同步 AGENTS.md / README.md / agent.md 与台账，测试数更新为 9。
+2026-11-16 CLI 实测：scripted 两轮上下文、turn/step 边界闭合、delta 拼接一致均通过；echo 分支可用，未知 provider 退出码 1；Ctrl+C 经 pty 验证走 `cancel()`，退出码 130。
