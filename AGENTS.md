@@ -11,7 +11,7 @@
   （`UPSTREAM.json`：0.2.2-rc.1 / commit `fcc0ad4` / "not a fork or full port"）。
   **不是 fork**，报告里不要按「裁剪 fork」叙事。
 - 目标：最小可运行 Agent 骨架，用于课程作业与后续爬虫 / 项目开发。
-- 当前状态：精简已完成，`npm run check && npm run build` 全绿（9/9 测试、demo 输出
+- 当前状态：精简已完成，`npm run check && npm run build` 全绿（12/12 测试、demo 输出
   `status: 'completed'` / `The sum is 5.`）。详见 `docs/product-requirements.md`。
 - ⚠️ 未决前提：「最小 core」是继续裁剪还是另写更小实现，未与助教确认（台账 R1）。
   确认前不扩大重构范围、不重写整个 core。
@@ -110,6 +110,8 @@ session → agent-loop → llm → agent
 - `llm/adapter.ts` 已有 `createScriptedLlmAdapter` / `createFunctionLlmAdapter` /
   `createEchoLlmAdapter` 三种离线适配器，测试与 demo 靠它们离线跑通。
   **禁止另建 `MockAdapter` 或第二套 mock**。
+- 真实 provider 适配器放 `plugins/providers/<name>/`（当前为 `deepseek`），
+  网络 I/O 与厂商 SSE 解析留在插件层，**不得进入 `core/llm/`**。
 - 不引入第三方运行时依赖，除非明确需要。
 - **代码、注释、README、台账必须同步**：删了能力就删对应事件类型、旧注释和文档描述，
   不留残影（`session/README.md` 的 "surface replace" 旧术语已清）。
@@ -144,7 +146,8 @@ session → agent-loop → llm → agent
     core/tools/          注册表 + 执行流水线（不含具体工具）
     app/cli.ts           交互式终端（npm run chat / chat:live）
     env.d.ts             环境变量类型声明（DEEPSEEK_* / OPENAI_API_KEY）
-    attachment/          内存附件（后续 fixture 载体，保留）
+    plugins/attachment/  内存附件（后续 fixture 载体，保留）
+    plugins/providers/   真实 provider 适配器（deepseek，零第三方依赖）
     main.ts              demo 入口（npm run demo）
     index.ts             公共导出
     tests/               契约测试
@@ -159,7 +162,7 @@ session → agent-loop → llm → agent
 | 核心源码规模 | 与上游 `packages/core` 对比 | 2,438 行 / 上游 14,673 行 = **16.6%** |
 | 文件数 / 总行数 / 最长函数 / 最大嵌套 | `git diff --stat` + AST 统计 | 最长函数 150 行 `runTurn`，嵌套深度 5 |
 | 新增一个工具需改几个文件 | 实操验证 | **1 个工具文件 + 1 处注册，`agent-loop/` 0 改动** |
-| 契约测试 / 能否离线 | `npm test` | **9 个，全离线、无 API key** |
+| 契约测试 / 能否离线 | `npm test` | **12 个，全离线、无 API key** |
 | LLM 调用次数 | 同一 demo 改前改后 | 2 次；改前可比数据未取得 |
 | 总 token | usage 统计 | **未取得**（Scripted 适配器不提供 usage） |
 | 端到端耗时 | 计时 | 中位 1.664 秒，**含 npm + ts-node 启动** |

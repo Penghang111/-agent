@@ -11,6 +11,7 @@
 - **顺序队列 Agent**：`followup()`、`steer()`、`inject()` 分别进入下一 turn / 下一步，取消时清空收件箱。
 - **turn/step 循环**：一个 turn 可包含多个 step；每个 step 是一次模型流式请求和可选的工具批次。
 - **流式 LLM 适配器**：核心只依赖 `LlmAdapter.stream()`，自带 Scripted / Function / Echo 离线适配器。
+- **真实 provider 插件**：`src/plugins/providers/deepseek/` 用 Node 全局 `fetch` + SSE 接入 DeepSeek，核心保持 provider 中立。
 - **工具调用**：注册、JSON 参数解析、错误结果回投和 `tool/call` / `tool/result` 日志。
 - **repair**：未闭合的 turn、step 和缺失的工具结果用合成事件补齐。
 - **可观测事件**：直接订阅 `session.onEvent()`，Agent 层不维护第二套事件系统。
@@ -22,7 +23,10 @@
 agent-harness/
 ├── src/
 │   ├── app/                    # 交互式 CLI
-│   ├── attachment/             # 内存附件
+│   ├── plugins/
+│   │   ├── attachment/         # 内存附件
+│   │   └── providers/
+│   │       └── deepseek/       # DeepSeek SSE 适配器
 │   ├── core/
 │   │   ├── agent/              # 队列与驱动
 │   │   ├── agent-loop/         # turn/step 循环
@@ -71,8 +75,9 @@ npm run chat:live
 ```
 
 `npm run chat:live` 通过 Node 22.9+ 内置的 `--env-file-if-exists=.env` 注入环境变量，
-不引入 `dotenv`；缺少对应 key 时会在启动阶段提示并退出。真实 provider 适配器在 W3
-完成后生效。
+不引入 `dotenv`；缺少对应 key 时会在启动阶段提示并退出。live 模式使用
+`src/plugins/providers/deepseek/` 的真实 SSE 适配器，默认 `deepseek-chat`；
+详见该目录的 README。
 
 `check` 已包含 typecheck、测试和 demo；`build` 产出 `dist/`。`npm run chat` 启动交互式 CLI，
 默认使用离线 Scripted 适配器，输入 `/exit` 退出，Ctrl+C 中止当前轮并退出。
@@ -85,7 +90,7 @@ npm run chat:live
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 9 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 12 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -162,6 +167,10 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/env.d.ts` | 环境变量类型声明（`DEEPSEEK_*` / `OPENAI_API_KEY`），只声明不读值。 |
 | `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
 | `src/tests/cli.test.ts` | CLI 离线冒烟测试：两轮上下文与事件边界闭合。 |
+| `src/tests/deepseek-sse.test.ts` | DeepSeek SSE 离线测试：录制样本映射、分片一致性、缺 key 报错。 |
+| `src/plugins/providers/deepseek/adapter.ts` | DeepSeek `LlmAdapter`：fetch + SSE 流，转发 `AbortSignal`，零第三方依赖。 |
+| `src/plugins/providers/deepseek/sse.ts` | 纯 SSE 解析器：文本/usage/工具调用/终止/错误 chunk。 |
+| `src/plugins/providers/deepseek/index.ts` | `createDeepSeekAdapter()` 与 SSE 解析器导出。 |
 | `docs/product-requirements.md` | 产品需求与验收台账：指标、里程碑状态和风险表。 |
 | `src/core/llm/types.ts` | 消息/内容块、请求、流式 chunk、`LlmAdapter`、`LlmRuntime`、`LlmContext`。 |
 | `src/core/llm/message.ts` | `createLlmMessage()`、工具结果消息、`assembleAssistantMessage()`、文本/调用提取。 |
@@ -184,7 +193,7 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/core/scope/index.ts` | `createScope()`、`createScopeManager()`。 |
 | `src/core/tools/index.ts` | `defineTool()`、`ToolRegistry`、JSON Schema 声明、`createNoopTool()`。 |
 | `src/core/system-prompt/index.ts` | `assembleSystemPrompt()`、工具索引与环境段落生成。 |
-| `src/attachment/index.ts` | 内存附件存储与 `renderAttachments()` 文本投影。 |
+| `src/plugins/attachment/index.ts` | 内存附件存储与 `renderAttachments()` 文本投影。 |
 | `src/utils/index.ts` | ID、JSON 克隆/深冻结、截断、abort 检查、deferred、工具输出序列化。 |
 
 ## 后续接爬虫 Agent

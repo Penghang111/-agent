@@ -6,7 +6,7 @@
  * deterministic renderer; transport and persistence belong to the host.
  */
 
-import { cloneJson, createId, deepFreeze } from '../utils'
+import { cloneJson, createId, deepFreeze } from '../../utils'
 
 /** Supported payload shapes. */
 export type AttachmentContent =

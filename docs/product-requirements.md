@@ -12,9 +12,9 @@
 | --- | --- | --- | --- | --- |
 | M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 2,438 行 / 上游 14,673 行 = 16.6% | 已达成 |
 | M-02 | 扩展成本 | 新增一个工具需改几个文件 | 1 个工具文件 + 1 处注册，agent-loop 0 改动 | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 9/9 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 9 个（基线 4 个，+5） | 已达成 |
-| M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-16 自检通过：三份文档与代码一致（含 CLI / 环境变量） | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 12/12 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 12 个（基线 4 个，+8） | 已达成 |
+| M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-16 自检通过：三份文档与代码一致（含 CLI / 环境变量 / 插件） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
 
@@ -31,6 +31,7 @@
 | M4 | 爬虫工具与配方 | 待开始（等课程安排，暂不执行） |
 | M5 | 交互式 CLI：app 层适配器装饰器 + 同一 Agent/Session 多轮对话 | 已完成（2026-11-16） |
 | M6 | 环境加载与 key 注入：内置 `--env-file-if-exists` + 启动校验 | 已完成（2026-11-16） |
+| M7 | DeepSeek provider 插件 + attachment 归位 `plugins/` | 已完成（2026-11-16） |
 
 ## 4. 风险与开放问题
 
@@ -41,9 +42,11 @@
 | R3 | 数据 | 总 token / 端到端耗时不可比（无 usage、耗时含启动） | 改用 LLM 调用次数、改动文件数作代理指标，如实写未取得 |
 | R4 | 合规 | 后续爬虫可能碰到登录鉴权 / 反爬 / 用户协议限制 | 遵守 `robots.txt`、只抓公开数据、控制频率，必要时改用公开数据集 |
 | R5 | 文档漂移 | 多份文档（`AGENTS.md` / `agent.md` / `README.md` / 台账）可能随代码变化而过期 | 每轮按 `AGENTS.md` 第 12 节做一致性自检，发现即改 |
-| R6 | 未完成能力 | `chat:live` 已能加载 `.env` 并校验 key，但真实 provider 适配器尚未实现（W3） | 缺 key 启动即退出；key 就绪时明确提示「尚未实现」，W3 完成后再接适配器 |
+| R6 | 未完成能力 | 已实现 DeepSeek provider；OpenAI 等其他 provider 仍未接入 | 未知 provider 启动即提示「尚未实现」；新增 provider 走 `plugins/providers/<name>/`，不进 core |
+| R7 | 真实链路 | 本机无 `DEEPSEEK_API_KEY`，DeepSeek 真实 API 未验证；仅用本地 SSE 服务器验证 fetch 与 abort | 有 key 后运行 `npm run chat:live` 复验；汇报中明确写「真实链路未验证」，不编造输出 |
 
 2026-11-12 自检发现并修正：README 目录树漏列 `docs/` 与根目录文档；AGENTS 第 10 节对 `agent.md` 的描述已过期；session README 仍使用 `surface` 旧术语。
 2026-11-16 新增交互式 CLI 后，同步 AGENTS.md / README.md / agent.md 与台账，测试数更新为 9。
 2026-11-16 CLI 实测：scripted 两轮上下文、turn/step 边界闭合、delta 拼接一致均通过；echo 分支可用，未知 provider 退出码 1；Ctrl+C 经 pty 验证走 `cancel()`，退出码 130。
 2026-11-16 环境加载：Node v22.11.0 使用内置 `--env-file-if-exists=.env`，未引入 dotenv；`npm run chat` 离线无需 key，`npm run chat:live` 缺 key 时打印提示并以退出码 1 结束；临时 `.env` 注入验证通过后已删除。
+2026-11-16 DeepSeek 插件：SSE 纯解析 3 个离线测试通过；本地 mock SSE 验证 fetch、usage、abort（服务端 socket 关闭）；本机无 `DEEPSEEK_API_KEY`，**真实链路未验证**。`attachment` 已迁至 `src/plugins/attachment/`，全仓引用同步。

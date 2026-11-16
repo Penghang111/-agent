@@ -24,6 +24,7 @@ import type {
   ScriptedTurnFactory,
   Session,
 } from '../index'
+import { createDeepSeekAdapter } from '../plugins/providers/deepseek'
 import { createObservingLlmAdapter } from './llm-observe'
 
 export interface ChatOptions {
@@ -81,13 +82,15 @@ export function createScriptedChatScript(): ScriptedTurnFactory {
 }
 
 /**
- * Build the offline LLM runtime.
+ * Build the LLM runtime.
  *
- * `--provider` is intentionally a seam: adding a real adapter later only needs
- * a new branch here (or passing a prebuilt runtime through `ChatOptions.llm`).
+ * Offline providers stay scripted/echo; `deepseek` is the live seam and reads
+ * its key from the environment. A prebuilt runtime can still be injected via
+ * `ChatOptions.llm`.
  */
 function createDefaultLlm(
   provider: string,
+  model: string,
   onDelta: (delta: string) => void,
 ): LlmRuntime {
   if (provider === 'scripted') {
@@ -103,18 +106,39 @@ function createDefaultLlm(
       createObservingLlmAdapter(createEchoLlmAdapter(provider), onDelta),
     ])
   }
+  if (provider === 'deepseek') {
+    const baseUrl = process.env.DEEPSEEK_BASE_URL?.trim()
+    return createLlmRuntime([
+      createObservingLlmAdapter(
+        createDeepSeekAdapter({
+          model,
+          ...(baseUrl === undefined || baseUrl.length === 0 ? {} : { baseUrl }),
+        }),
+        onDelta,
+      ),
+    ])
+  }
   throw new Error(`该 provider 尚未实现：${provider}`)
+}
+
+/** Model default: `DEEPSEEK_MODEL` for DeepSeek, otherwise `<provider>-chat`. */
+function defaultModel(provider: string): string {
+  if (provider === 'deepseek') {
+    const fromEnv = process.env.DEEPSEEK_MODEL?.trim()
+    if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
+  }
+  return `${provider}-chat`
 }
 
 /** Assemble one Agent + one Session; tests can inject a scripted runtime. */
 export function createChatAgent(options: ChatOptions = {}): ChatHarness {
   const provider = options.provider ?? DEFAULT_PROVIDER
-  const model = options.model ?? `${provider}-chat`
+  const model = options.model ?? defaultModel(provider)
   const scope = createScope('chat', { metadata: { purpose: 'interactive-cli' } })
   const tools = createToolRegistry([])
   const llm =
     options.llm ??
-    createDefaultLlm(provider, options.onDelta ?? (() => undefined))
+    createDefaultLlm(provider, model, options.onDelta ?? (() => undefined))
   const session = createSessionStore().create({
     title: 'interactive chat',
     cwd: process.cwd(),
@@ -191,7 +215,7 @@ export async function runChat(argv: readonly string[] = process.argv.slice(2)): 
     return
   }
 
-  if (provider !== 'scripted' && provider !== 'echo') {
+  if (provider !== 'scripted' && provider !== 'echo' && provider !== 'deepseek') {
     stdout.write(`该 provider 尚未实现：${provider}\n`)
     process.exitCode = 1
     return
