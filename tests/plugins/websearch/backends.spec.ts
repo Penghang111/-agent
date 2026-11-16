@@ -1,9 +1,9 @@
 /**
- * Offline end-to-end websearch test.
+ * Offline backend/tool integration test.
  *
- * Flow: scripted model emits a `websearch` tool call, the tool runs against an
- * injected fixture-backed provider, and the second scripted step reads the tool
- * result to compose the final answer. No network and no API key.
+ * Flow: scripted model emits a `websearch` tool call (query/limit only), a
+ * fixture-backed backend returns recorded HN results, and the second scripted
+ * step reads the tool result to compose the final answer. No network/key.
  */
 
 import assert from 'node:assert/strict'
@@ -18,15 +18,22 @@ import {
   createSessionStore,
   createToolRegistry,
   getToolResults,
-} from '../index'
-import type { LlmRequest, ScriptedTurn, SessionEvent } from '../index'
+} from '../../../src/index'
+import type {
+  LlmRequest,
+  ScriptedTurn,
+  SessionEvent,
+} from '../../../src/index'
 import {
-  createWebsearchTool,
+  createWebsearchPlugin,
   parseHackerNewsSearchResponse,
-} from '../plugins/tools/websearch'
-import type { WebsearchResultItem } from '../plugins/tools/websearch'
+} from '../../../src/plugins/websearch'
+import type {
+  SearchBackend,
+  SearchResult,
+} from '../../../src/plugins/websearch'
 
-const FIXTURE_PATH = join(__dirname, '../../fixtures/websearch/sample.json')
+const FIXTURE_PATH = join(__dirname, '../../../fixtures/websearch/sample.json')
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -94,27 +101,22 @@ function assertClosedBoundaries(events: readonly SessionEvent[]): void {
   assert.deepEqual([...openCalls].sort(), [...closedCalls].sort(), 'one result per call')
 }
 
-void test('scripted model calls websearch and answers from fixture results', async () => {
-  const fixtureResults = parseHackerNewsSearchResponse(
+void test('fixture backend drives the websearch tool end-to-end', async () => {
+  const fixtureResults: readonly SearchResult[] = parseHackerNewsSearchResponse(
     readFileSync(FIXTURE_PATH, 'utf8'),
   )
   const firstResult = fixtureResults[0]
   assert.ok(firstResult !== undefined)
 
-  const fixtureProvider = {
+  const fixtureBackend: SearchBackend = {
     name: 'fixture',
-    async search(
-      _query: string,
-      limit: number,
-    ): Promise<readonly WebsearchResultItem[]> {
-      return fixtureResults.slice(0, limit)
+    async search(request) {
+      return fixtureResults.slice(0, request.limit)
     },
   }
-
-  const tool = createWebsearchTool({
-    providers: [fixtureProvider],
-    defaultProvider: 'fixture',
-  })
+  const plugin = createWebsearchPlugin({ backend: fixtureBackend })
+  const registry = createToolRegistry()
+  plugin.register(registry)
 
   const llm = createLlmRuntime([
     createScriptedLlmAdapter(
@@ -127,6 +129,7 @@ void test('scripted model calls websearch and answers from fixture results', asy
               {
                 id: 'call_websearch_1',
                 name: 'websearch',
+                // No provider: backend is host configuration.
                 arguments: JSON.stringify({ query: 'TypeScript', limit: 2 }),
               },
             ],
@@ -147,17 +150,17 @@ void test('scripted model calls websearch and answers from fixture results', asy
   ])
 
   const session = createSessionStore().create({
-    title: 'websearch e2e',
+    title: 'websearch backend spec',
     cwd: process.cwd(),
   })
   const agent = createAgent({
-    name: 'Websearch E2E Agent',
+    name: 'Websearch Backend Agent',
     instructions: 'Use websearch when current external information is needed.',
     provider: 'e2e',
     model: 'scripted',
     llm,
-    scope: createScope('websearch-e2e'),
-    tools: createToolRegistry([tool]),
+    scope: createScope('websearch-backend'),
+    tools: registry,
     session,
     maxSteps: 4,
     cwd: process.cwd(),
@@ -166,7 +169,10 @@ void test('scripted model calls websearch and answers from fixture results', asy
   const result = await agent.run('帮我搜一下 TypeScript')
 
   assert.equal(result.status, 'completed')
-  assert.match(result.response, new RegExp(firstResult.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  assert.match(
+    result.response,
+    new RegExp(firstResult.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+  )
 
   const calls = session.events.filter((event) => event.type === 'tool/call')
   const results = session.events.filter((event) => event.type === 'tool/result')
@@ -176,6 +182,7 @@ void test('scripted model calls websearch and answers from fixture results', asy
   const call = calls[0]
   assert.ok(call !== undefined && call.type === 'tool/call')
   assert.equal(call.data.name, 'websearch')
+  assert.equal(call.data.arguments.includes('provider'), false)
 
   const toolResult = results[0]
   assert.ok(toolResult !== undefined && toolResult.type === 'tool/result')

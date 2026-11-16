@@ -94,7 +94,7 @@ session → agent-loop → llm → agent
   每个任务必须有基于 fixture 的断言测试。
 - **自动验收**：生成后自己跑到全绿，全绿前不许说完成。
 - ⏸ **爬虫工具与配方等课程安排后再做**；当前仅按课程任务新增
-  `plugins/tools/websearch.ts`（公开搜索工具），`fixtures/websearch/` 只用于离线解析测试，
+  `plugins/websearch/`（模块化公开搜索插件），`fixtures/websearch/` 只用于离线解析测试，
   仍不建 `recipes/`、不抓取目标站点。
 
 ## 7. 合规与安全闸
@@ -157,13 +157,14 @@ session → agent-loop → llm → agent
     env.d.ts             环境变量类型声明（DEEPSEEK_* / OPENAI_API_KEY）
     plugins/attachment/  内存附件（后续 fixture 载体，保留）
     plugins/providers/   真实 provider 适配器（deepseek，零第三方依赖）
-    plugins/tools/       具体工具插件（websearch：公开搜索 + 纯解析）
+    plugins/websearch/   模块化搜索插件（types/tool/backends，默认 HN）
     main.ts              CLI 薄入口（只调用 app main）
     demo.ts              离线 demo（npm run demo）
     index.ts             公共导出
     tests/               契约测试
   dsh                    本地启动脚本
   fixtures/websearch/    websearch 真实搜索样本（离线测试，不联网）
+  tests/plugins/websearch/  websearch 的 .spec.ts（顶层测试，tsconfig.test.json 覆盖）
   docs/product-requirements.md   任务台账
   ```
 - 已知残留已清完；**文档漂移**作为风险记在台账 R5，靠第 12 节每轮自检兜住。

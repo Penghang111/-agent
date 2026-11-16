@@ -53,8 +53,7 @@ src/
 │   ├── attachment/       # 内存附件
 │   ├── providers/
 │   │   └── deepseek/     # DeepSeek SSE 适配器（fetch，零依赖）
-│   └── tools/
-│       └── websearch.ts  # websearch 工具（HN 公开搜索 + fixture 测试）
+│   └── websearch/        # 搜索插件（types/tool/backends，默认 HN）
 ├── core/
 │   ├── agent/            # 队列、driver、turn 请求投影
 │   ├── agent-loop/       # turn/step 执行循环与工具批次
@@ -72,6 +71,7 @@ src/
 
 dsh                       # 本地启动脚本
 fixtures/websearch/       # websearch 真实搜索样本（离线测试）
+tests/plugins/websearch/  # websearch .spec.ts（顶层测试）
 ```
 
 ## 运行时分层

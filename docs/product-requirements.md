@@ -36,6 +36,7 @@
 | M9 | websearch 工具 + CLI + 真实 provider 链路 | 已完成（2026-11-16；DeepSeek 实际调用 websearch 并回答） |
 | M10 | app 重构：config/runtime/prompt/trace/index + dsh / prompt 模式 | 已完成（2026-11-16；16/16，core/plugins/tests 0 改动） |
 | M11 | TUI：四区布局 + 8 色 token + 自管 editor + 降级/回退 | 已完成（2026-11-16；24/24，core 0 改动） |
+| M12 | websearch 包化 + 顶层 tests + tsconfig.test.json | 已完成（2026-11-16；24/24，agent-loop/core 0 改动） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
@@ -50,7 +51,7 @@
 | R5 | 文档漂移 | 多份文档（`AGENTS.md` / `agent.md` / `README.md` / 台账）可能随代码变化而过期 | 每轮按 `AGENTS.md` 第 12 节做一致性自检，发现即改 |
 | R6 | 未完成能力 | 已实现 DeepSeek provider；OpenAI 等其他 provider 仍未接入 | 未知 provider 启动即提示「尚未实现」；新增 provider 走 `plugins/providers/<name>/`，不进 core |
 | R7 | 真实链路 | 已关闭：2026-11-16 使用真实 `DEEPSEEK_API_KEY` 运行 `npm run chat:live`，完成流式对话；同日再次以 websearch 场景复验 | 后续修改 provider 时按同法复验；汇报只贴实际输出，不编造，不打印 key |
-| R8 | 搜索范围 | 默认 `websearch` provider 仅覆盖 Hacker News 公开数据，不是通用网页搜索；Tavily / Serper 只预留 `WebsearchProvider` 接口 | 需要通用搜索时按接口注入 keyed provider；key 从环境读取，工具不写死不打印 |
+| R8 | 搜索范围 | 默认 `websearch` backend 仅覆盖 Hacker News 公开数据，不是通用网页搜索；Tavily / Serper 只预留 `SearchBackend` 接口 | 需要通用搜索时实现 `SearchBackend` 并通过 `createWebsearchPlugin({ backend })` 注入；key 从环境读取，工具不写死不打印 |
 | R9 | 搜索源频率 / ToS | HN Algolia 公开 API 有速率限制与使用条款；高频调用可能被限流或封禁 | 串行调用、最小间隔 1 秒、`limit` 上限 10；只查公开信息，不绕反爬、不碰登录态 |
 
 2026-11-12 自检发现并修正：README 目录树漏列 `docs/` 与根目录文档；AGENTS 第 10 节对 `agent.md` 的描述已过期；session README 仍使用 `surface` 旧术语。
@@ -64,3 +65,5 @@
 2026-11-16 app 重构：拆出 `app/{config,runtime,prompt,trace,index}.ts`，新增 `dsh` 与 prompt 模式；`main.ts` 变薄、旧 demo 迁 `src/demo.ts`；`cli.ts` 保留兼容 shim（因测试仍 import，且本轮禁止改 tests）。实测 Ctrl+C 退出码 130、缺 key/未知 provider 在 readline 前退出 1、prompt stdout 只有正文、trace 9 行合法 JSON 且无 key / prompt 正文；16/16 测试通过，core/plugins/tests 0 改动。
 
 2026-11-16 TUI：按 docs/tui-style.md 实现 `app/tui/{theme,state,view,editor,index}.ts`；四区字符画、`› ● • ✓ ✗`、8 色 token 与 NO_COLOR/TERM 降级；自管 Shift+Enter/历史/Ctrl+C/Ctrl+D；非 TTY 回退纯文本。实测 TUI 两轮、上下历史、Ctrl+C 退出码 130 且复位光标/颜色、NO_COLOR 无颜色 ESC；prompt stdout 仍仅正文；24/24 测试，core/plugins 0 改动。
+
+2026-11-16 websearch 包化：拆为 `plugins/websearch/{types,tool,index,backends/hackernews}.ts`；工具参数移除 `provider`（后端由宿主配置）；测试迁至顶层 `tests/plugins/websearch/{tool.spec.ts,backends.spec.ts}`，新增 `tsconfig.test.json` 与 `{src/tests,tests}` glob；测试仍为 24 个，`agent-loop/` 与 `core/` 0 改动。

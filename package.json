@@ -3,15 +3,15 @@
   "version": "1.0.0",
   "main": "dist/index.js",
   "scripts": {
-    "test": "node -r ts-node/register --test src/tests/*.test.ts",
-    "typecheck": "tsc --noEmit",
+    "test": "node -r ts-node/register --test \"{src/tests,tests}/**/*.{test,spec}.ts\"",
+    "typecheck": "tsc -p tsconfig.test.json",
     "clean": "rm -rf dist",
     "build": "npm run clean && tsc",
     "demo": "ts-node src/demo.ts",
     "prompt": "node --env-file-if-exists=.env -r ts-node/register src/main.ts prompt",
     "chat": "node -r ts-node/register src/main.ts",
     "chat:live": "node --env-file-if-exists=.env -r ts-node/register src/main.ts --provider deepseek",
-    "check": "tsc --noEmit && node -r ts-node/register --test src/tests/*.test.ts && ts-node src/demo.ts"
+    "check": "npm run typecheck && npm test && ts-node src/demo.ts"
   },
   "keywords": [],
   "author": "",

@@ -23,7 +23,7 @@ import type {
   Session,
 } from '../index'
 import { createDeepSeekAdapter } from '../plugins/providers/deepseek'
-import { createWebsearchTool } from '../plugins/tools/websearch'
+import { createWebsearchPlugin } from '../plugins/websearch'
 import { DEFAULT_PROVIDER, defaultModel } from './config'
 import type { Config } from './config'
 import { createObservingLlmAdapter } from './llm-observe'
@@ -134,7 +134,8 @@ export function createRuntime(
   const scope = createScope('chat', {
     metadata: { purpose: config.mode === 'prompt' ? 'prompt-cli' : 'interactive-cli' },
   })
-  const tools = createToolRegistry([createWebsearchTool()])
+  const tools = createToolRegistry()
+  createWebsearchPlugin().register(tools)
   const llm =
     hooks.llm ?? createDefaultLlm(config.provider, config.model, emitDelta)
   const session = createSessionStore().create({
