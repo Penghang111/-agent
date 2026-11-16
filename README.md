@@ -14,12 +14,14 @@
 - **工具调用**：注册、JSON 参数解析、错误结果回投和 `tool/call` / `tool/result` 日志。
 - **repair**：未闭合的 turn、step 和缺失的工具结果用合成事件补齐。
 - **可观测事件**：直接订阅 `session.onEvent()`，Agent 层不维护第二套事件系统。
+- **交互式 CLI**：`npm run chat` 在同一 Session 上多轮对话，流式打印，离线可跑。
 
 ## 目录结构
 
 ```text
 agent-harness/
 ├── src/
+│   ├── app/                    # 交互式 CLI
 │   ├── attachment/             # 内存附件
 │   ├── core/
 │   │   ├── agent/              # 队列与驱动
@@ -55,9 +57,11 @@ agent-harness/
 npm install
 npm run check && npm run build
 npm run demo
+npm run chat
 ```
 
-`check` 已包含 typecheck、测试和 demo；`build` 产出 `dist/`。
+`check` 已包含 typecheck、测试和 demo；`build` 产出 `dist/`。`npm run chat` 启动交互式 CLI，
+默认使用离线 Scripted 适配器，输入 `/exit` 退出，Ctrl+C 中止当前轮并退出。
 
 `npm run demo` 使用离线脚本适配器完成一次真实工具调用，并验证：
 
@@ -67,7 +71,7 @@ npm run demo
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 8 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 9 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -140,7 +144,9 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | --- | --- |
 | `src/index.ts` | 公共入口，统一导出各模块，提供 `HarnessDescriptor`、`createAgentHarness()`。 |
 | `src/main.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志。 |
+| `src/app/cli.ts` | 交互式终端：同一 Session 多轮对话、流式 delta 打印、`/exit`、Ctrl+C 取消。 |
 | `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
+| `src/tests/cli.test.ts` | CLI 离线冒烟测试：两轮上下文与事件边界闭合。 |
 | `docs/product-requirements.md` | 产品需求与验收台账：指标、里程碑状态和风险表。 |
 | `src/core/llm/types.ts` | 消息/内容块、请求、流式 chunk、`LlmAdapter`、`LlmRuntime`、`LlmContext`。 |
 | `src/core/llm/message.ts` | `createLlmMessage()`、工具结果消息、`assembleAssistantMessage()`、文本/调用提取。 |
@@ -229,6 +235,7 @@ const agent = createAgent({
 - 消息历史从事件日志推导；
 - LLM 流式适配器与工具调用回投；
 - 工具连续失败达到阈值时提前终止；
+- 交互式 CLI：同一 Session 多轮对话、流式打印与取消；
 - 未闭合 turn/step 的 repair。
 
 刻意未包含：

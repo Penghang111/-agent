@@ -11,7 +11,7 @@
   （`UPSTREAM.json`：0.2.2-rc.1 / commit `fcc0ad4` / "not a fork or full port"）。
   **不是 fork**，报告里不要按「裁剪 fork」叙事。
 - 目标：最小可运行 Agent 骨架，用于课程作业与后续爬虫 / 项目开发。
-- 当前状态：精简已完成，`npm run check && npm run build` 全绿（8/8 测试、demo 输出
+- 当前状态：精简已完成，`npm run check && npm run build` 全绿（9/9 测试、demo 输出
   `status: 'completed'` / `The sum is 5.`）。详见 `docs/product-requirements.md`。
 - ⚠️ 未决前提：「最小 core」是继续裁剪还是另写更小实现，未与助教确认（台账 R1）。
   确认前不扩大重构范围、不重写整个 core。
@@ -64,7 +64,7 @@ session → agent-loop → llm → agent
   新增工具用 `defineTool<In, Out>({ name, description, parameters, execute(input, ctx) })`
   + `createToolRegistry([...])`；I/O 必须转发 `ctx.signal` 保证 `cancel()` 有效。
 - 系统提示词每轮重拼但内容**字节级稳定**（保 KV cache 前缀命中）；历史只追加不重写。
-- 循环**四种终止条件**（均已实现，第 8 个测试覆盖连续失败分支）：
+- 循环**四种终止条件**（均已实现，契约测试覆盖连续失败分支）：
   a) 模型不再请求工具（正常完成）
   b) `cancel()` 中止
   c) 达到 `maxSteps`
@@ -142,6 +142,7 @@ session → agent-loop → llm → agent
     core/scope/          每个 agent 的独立注册空间
     core/system-prompt/  段落注册 + 每轮渲染
     core/tools/          注册表 + 执行流水线（不含具体工具）
+    app/cli.ts           交互式终端（npm run chat）
     attachment/          内存附件（后续 fixture 载体，保留）
     main.ts              demo 入口（npm run demo）
     index.ts             公共导出
@@ -157,7 +158,7 @@ session → agent-loop → llm → agent
 | 核心源码规模 | 与上游 `packages/core` 对比 | 2,438 行 / 上游 14,673 行 = **16.6%** |
 | 文件数 / 总行数 / 最长函数 / 最大嵌套 | `git diff --stat` + AST 统计 | 最长函数 150 行 `runTurn`，嵌套深度 5 |
 | 新增一个工具需改几个文件 | 实操验证 | **1 个工具文件 + 1 处注册，`agent-loop/` 0 改动** |
-| 契约测试 / 能否离线 | `npm test` | **8 个，全离线、无 API key** |
+| 契约测试 / 能否离线 | `npm test` | **9 个，全离线、无 API key** |
 | LLM 调用次数 | 同一 demo 改前改后 | 2 次；改前可比数据未取得 |
 | 总 token | usage 统计 | **未取得**（Scripted 适配器不提供 usage） |
 | 端到端耗时 | 计时 | 中位 1.664 秒，**含 npm + ts-node 启动** |
