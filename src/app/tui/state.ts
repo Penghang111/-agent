@@ -1,0 +1,248 @@
+/**
+ * Pure TUI state reducer.
+ *
+ * Durable history comes from `session.onEvent()`; live text comes from the
+ * app-layer adapter observer (`runtime.onDelta`). No core changes are needed.
+ */
+
+import { getMessageText, getToolResults } from '../../core/llm/message'
+import type { SessionEvent } from '../../core/session/types'
+
+export type ToolStatus = 'pending' | 'success' | 'error'
+
+export interface UserItem {
+  readonly kind: 'user'
+  readonly id: string
+  readonly text: string
+}
+
+export interface AssistantItem {
+  readonly kind: 'assistant'
+  readonly id: string
+  readonly text: string
+  readonly streaming: boolean
+}
+
+export interface ToolItem {
+  readonly kind: 'tool'
+  readonly id: string
+  readonly callId: string
+  readonly name: string
+  readonly arguments: string
+  readonly status: ToolStatus
+  readonly summary?: string
+}
+
+export interface ErrorItem {
+  readonly kind: 'error'
+  readonly id: string
+  readonly text: string
+}
+
+export type TranscriptItem = UserItem | AssistantItem | ToolItem | ErrorItem
+
+export interface TuiMeta {
+  readonly provider: string
+  readonly model: string
+  readonly traceSuffix: string
+}
+
+export interface TuiState {
+  readonly provider: string
+  readonly model: string
+  readonly traceSuffix: string
+  readonly turn: number
+  readonly step: number
+  readonly steps: number
+  readonly items: readonly TranscriptItem[]
+  /** Assistant text buffered from `assistant/delta` events. */
+  readonly streamingText: string
+  readonly streaming: boolean
+  readonly busy: boolean
+  /** Last turn-level error, rendered with the `✗` prefix. */
+  readonly error?: string
+}
+
+/** Initial state; `turn 0` and empty transcript show the startup area. */
+export function createInitialState(meta: TuiMeta): TuiState {
+  return {
+    provider: meta.provider,
+    model: meta.model,
+    traceSuffix: meta.traceSuffix,
+    turn: 0,
+    step: 0,
+    steps: 0,
+    items: [],
+    streamingText: '',
+    streaming: false,
+    busy: false,
+  }
+}
+
+/** Apply one durable session event. */
+export function applySessionEvent(state: TuiState, event: SessionEvent): TuiState {
+  switch (event.type) {
+    case 'turn/start':
+      return {
+        ...state,
+        turn: event.data.turn,
+        step: 0,
+        busy: true,
+        streaming: false,
+        streamingText: '',
+        error: undefined,
+      }
+
+    case 'step/start':
+      return {
+        ...state,
+        step: event.data.step,
+        steps: state.steps + 1,
+      }
+
+    case 'user/message': {
+      const text = getMessageText(event.data.message)
+      if (text.length === 0) return state
+      return push(state, {
+        kind: 'user',
+        id: `user-${event.seq}`,
+        text,
+      })
+    }
+
+    case 'assistant/message': {
+      const finalText = getMessageText(event.data.message)
+      const text = finalText.length > 0 ? finalText : state.streamingText
+      const items = text.length === 0
+        ? state.items
+        : append(state.items, {
+            kind: 'assistant',
+            id: `assistant-${event.seq}`,
+            text,
+            streaming: false,
+          })
+      return {
+        ...state,
+        items,
+        streamingText: '',
+        streaming: false,
+      }
+    }
+
+    case 'tool/call':
+      return push(state, {
+        kind: 'tool',
+        id: `tool-${event.data.callId}-${event.seq}`,
+        callId: event.data.callId,
+        name: event.data.name,
+        arguments: event.data.arguments,
+        status: 'pending',
+      })
+
+    case 'tool/result': {
+      const result = getToolResults(event.data.message)[0]
+      if (result === undefined) return state
+      const status: ToolStatus = result.isError === true ? 'error' : 'success'
+      const index = findToolIndex(state.items, result.toolCallId)
+      if (index === -1) {
+        return push(state, {
+          kind: 'tool',
+          id: `tool-${result.toolCallId}-${event.seq}`,
+          callId: result.toolCallId,
+          name: result.name,
+          arguments: '',
+          status,
+          summary: result.content,
+        })
+      }
+      const items = state.items.map((item, itemIndex) =>
+        itemIndex === index && item.kind === 'tool'
+          ? {
+              ...item,
+              name: result.name.length > 0 ? result.name : item.name,
+              status,
+              summary: result.content,
+            }
+          : item,
+      )
+      return { ...state, items }
+    }
+
+    case 'turn/end': {
+      const streamingItems =
+        state.streamingText.length === 0
+          ? state.items
+          : append(state.items, {
+              kind: 'assistant' as const,
+              id: `assistant-final-${event.seq}`,
+              text: state.streamingText,
+              streaming: false,
+            })
+      return {
+        ...state,
+        items: streamingItems,
+        streamingText: '',
+        streaming: false,
+        busy: false,
+        ...(event.data.reason.kind === 'error'
+          ? { error: event.data.reason.message ?? 'turn failed' }
+          : event.data.reason.kind === 'max-steps' ||
+              event.data.reason.kind === 'tool-failure-limit'
+            ? { error: event.data.reason.message ?? `turn ended: ${event.data.reason.kind}` }
+            : {}),
+      }
+    }
+
+    case 'step/end':
+    case 'system/message':
+      return state
+  }
+}
+
+/** Append one streamed text delta (from `runtime.onDelta`). */
+export function applyDelta(state: TuiState, delta: string): TuiState {
+  if (delta.length === 0) return state
+  return {
+    ...state,
+    streamingText: state.streamingText + delta,
+    streaming: true,
+    busy: true,
+  }
+}
+
+/** Record an exception that happened outside a durable turn-end event. */
+export function markError(state: TuiState, message: string): TuiState {
+  return {
+    ...state,
+    busy: false,
+    streaming: false,
+    error: message,
+  }
+}
+
+/** Set the busy flag (e.g. immediately after submit, before turn/start). */
+export function setBusy(state: TuiState, busy: boolean): TuiState {
+  return { ...state, busy }
+}
+
+function push(state: TuiState, item: TranscriptItem): TuiState {
+  return { ...state, items: append(state.items, item) }
+}
+
+function append(
+  items: readonly TranscriptItem[],
+  item: TranscriptItem,
+): readonly TranscriptItem[] {
+  return [...items, item]
+}
+
+function findToolIndex(
+  items: readonly TranscriptItem[],
+  callId: string,
+): number {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]
+    if (item?.kind === 'tool' && item.callId === callId) return index
+  }
+  return -1
+}

@@ -21,7 +21,7 @@
 ```bash
 npm run typecheck   # 严格类型检查
 npm run build       # 先清空 dist/ 再 tsc 输出
-npm test            # 16 个运行时契约测试
+npm test            # 24 个运行时契约测试
 npm run demo        # 运行 src/demo.ts 离线示例
 npm run prompt      # 单次 prompt（src/main.ts prompt）；-- 追加参数
 npm run chat        # 运行 src/main.ts 交互式终端（离线，无需 key）
@@ -47,6 +47,7 @@ src/
 │   ├── prompt.ts         # 单次 prompt 执行
 │   ├── trace.ts          # JSONL trace（.dsh/traces）
 │   ├── llm-observe.ts    # 流式观察装饰器
+│   ├── tui/              # 四区 TUI：index/state/view/theme/editor
 │   └── cli.ts            # 兼容 shim（旧测试导入）
 ├── plugins/
 │   ├── attachment/       # 内存附件
@@ -81,6 +82,7 @@ src/main.ts
     -> src/app/config.ts            argv + provider/key 校验
     -> src/app/runtime.ts           Agent/Session/tools/LLM 装配
     -> src/app/prompt.ts            单次 prompt
+    -> src/app/tui/                 interactive 四区渲染（非 TTY 回退）
     -> src/app/trace.ts             JSONL trace
       -> createAgent()
         -> core/agent/dispatch.ts       队列 + 单 driver
@@ -216,7 +218,7 @@ interface LlmAdapter {
 
 一次修改至少满足：
 
-1. `npm run check` 通过（typecheck + 16/16 tests + demo）。
+1. `npm run check` 通过（typecheck + 24/24 tests + demo）。
 2. `npm run build` 通过。
 3. `npm run demo` 输出 `status: 'completed'` 和 `The sum is 5.`。
 4. 新增行为有对应测试；修改队列或事件顺序时必须同步更新契约测试。

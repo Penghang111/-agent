@@ -12,8 +12,8 @@
 | --- | --- | --- | --- | --- |
 | M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行 / 上游 14,673 = 16.6%；src 总计 4,917 行（app 333 / plugins 1,019） | 已达成 |
 | M-02 | 扩展成本 | 新增一个工具需改几个文件 | 1 个工具文件 + 1 处注册（CLI），agent-loop 0 改动；websearch 实测 | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 16/16 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 16 个（基线 4 个，+12） | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 24/24 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 24 个（基线 4 个，+20） | 已达成 |
 | M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-16 自检通过：三份文档与代码一致（含 CLI / 环境变量 / 插件） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
@@ -35,6 +35,7 @@
 | M8 | Websearch 工具：`defineTool` + provider 接口 + HN 公开搜索 + fixture 离线测试 | 已完成（2026-11-16；真实 HN 调用验证） |
 | M9 | websearch 工具 + CLI + 真实 provider 链路 | 已完成（2026-11-16；DeepSeek 实际调用 websearch 并回答） |
 | M10 | app 重构：config/runtime/prompt/trace/index + dsh / prompt 模式 | 已完成（2026-11-16；16/16，core/plugins/tests 0 改动） |
+| M11 | TUI：四区布局 + 8 色 token + 自管 editor + 降级/回退 | 已完成（2026-11-16；24/24，core 0 改动） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
@@ -61,3 +62,5 @@
 2026-11-16 websearch：`fixtures/websearch/sample.json` 为真实 HN Algolia 响应（query=TypeScript，5 条）；离线测试 3 项通过（5 条结果字段、畸形输入、注册表）；真实 HN 单次调用返回 3 条；`agent-loop/` 改动 0 文件。
 2026-11-16 收口：`build` 改为 `clean + tsc`，清理后 dist 108 个产物与 36 个源码文件一一对应、无缺失/多余；新增 websearch 离线 E2E 测试（tool/call 1 条、tool/result 1 条、边界闭合），全量 16/16；真实 `chat:live` 中 DeepSeek 调用 websearch（limit=10）并基于结果回答，输出未打印 key。
 2026-11-16 app 重构：拆出 `app/{config,runtime,prompt,trace,index}.ts`，新增 `dsh` 与 prompt 模式；`main.ts` 变薄、旧 demo 迁 `src/demo.ts`；`cli.ts` 保留兼容 shim（因测试仍 import，且本轮禁止改 tests）。实测 Ctrl+C 退出码 130、缺 key/未知 provider 在 readline 前退出 1、prompt stdout 只有正文、trace 9 行合法 JSON 且无 key / prompt 正文；16/16 测试通过，core/plugins/tests 0 改动。
+
+2026-11-16 TUI：按 docs/tui-style.md 实现 `app/tui/{theme,state,view,editor,index}.ts`；四区字符画、`› ● • ✓ ✗`、8 色 token 与 NO_COLOR/TERM 降级；自管 Shift+Enter/历史/Ctrl+C/Ctrl+D；非 TTY 回退纯文本。实测 TUI 两轮、上下历史、Ctrl+C 退出码 130 且复位光标/颜色、NO_COLOR 无颜色 ESC；prompt stdout 仍仅正文；24/24 测试，core/plugins 0 改动。

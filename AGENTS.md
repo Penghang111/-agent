@@ -11,7 +11,7 @@
   （`UPSTREAM.json`：0.2.2-rc.1 / commit `fcc0ad4` / "not a fork or full port"）。
   **不是 fork**，报告里不要按「裁剪 fork」叙事。
 - 目标：最小可运行 Agent 骨架，用于课程作业与后续爬虫 / 项目开发。
-- 当前状态：精简已完成，`npm run check && npm run build` 全绿（16/16 测试、demo 输出
+- 当前状态：精简已完成，`npm run check && npm run build` 全绿（24/24 测试、demo 输出
   `status: 'completed'` / `The sum is 5.`）。详见 `docs/product-requirements.md`。
 - ⚠️ 未决前提：「最小 core」是继续裁剪还是另写更小实现，未与助教确认（台账 R1）。
   确认前不扩大重构范围、不重写整个 core。
@@ -152,6 +152,7 @@ session → agent-loop → llm → agent
     app/prompt.ts        单次 prompt 执行
     app/trace.ts         JSONL trace（.dsh/traces）
     app/llm-observe.ts   app 层流式观察装饰器（onDelta）
+    app/tui/             四区 TUI：index/state/view/theme/editor
     app/cli.ts           兼容 shim（旧测试导入 createChatAgent）
     env.d.ts             环境变量类型声明（DEEPSEEK_* / OPENAI_API_KEY）
     plugins/attachment/  内存附件（后续 fixture 载体，保留）
@@ -174,7 +175,7 @@ session → agent-loop → llm → agent
 | 核心源码规模 | 与上游 `packages/core` 对比 | 2,438 行 / 上游 14,673 行 = **16.6%** |
 | 文件数 / 总行数 / 最长函数 / 最大嵌套 | `git diff --stat` + AST 统计 | 最长函数 150 行 `runTurn`，嵌套深度 5 |
 | 新增一个工具需改几个文件 | 实操验证 | **1 个工具文件 + 1 处注册，`agent-loop/` 0 改动** |
-| 契约测试 / 能否离线 | `npm test` | **16 个，全离线、无 API key** |
+| 契约测试 / 能否离线 | `npm test` | **24 个，全离线、无 API key** |
 | LLM 调用次数 | 同一 demo 改前改后 | 2 次；改前可比数据未取得 |
 | 总 token | usage 统计 | **未取得**（Scripted 适配器不提供 usage） |
 | 端到端耗时 | 计时 | 中位 1.664 秒，**含 npm + ts-node 启动** |

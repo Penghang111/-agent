@@ -57,6 +57,10 @@ export interface AppRuntime extends ChatHarness {
   whenIdle(): Promise<void>
   /** Message from the most recent failed turn, if any. */
   lastError(): string | undefined
+  /** Subscribe to live text deltas from the app-layer observer. */
+  onDelta(listener: (delta: string) => void): () => void
+  /** Trace file path, used by the TUI status bar. */
+  readonly tracePath?: string
 }
 
 /**
@@ -121,13 +125,18 @@ export function createRuntime(
   config: Config,
   hooks: RuntimeHooks = {},
 ): AppRuntime {
-  const onDelta = hooks.onDelta ?? (() => undefined)
+  const deltaListeners = new Set<(delta: string) => void>()
+  if (hooks.onDelta !== undefined) deltaListeners.add(hooks.onDelta)
+  const emitDelta = (delta: string): void => {
+    for (const listener of deltaListeners) listener(delta)
+  }
+
   const scope = createScope('chat', {
     metadata: { purpose: config.mode === 'prompt' ? 'prompt-cli' : 'interactive-cli' },
   })
   const tools = createToolRegistry([createWebsearchTool()])
   const llm =
-    hooks.llm ?? createDefaultLlm(config.provider, config.model, onDelta)
+    hooks.llm ?? createDefaultLlm(config.provider, config.model, emitDelta)
   const session = createSessionStore().create({
     title: config.mode === 'prompt' ? 'prompt run' : 'interactive chat',
     cwd: process.cwd(),
@@ -165,6 +174,13 @@ export function createRuntime(
     lastError() {
       return lastTurnErrorMessage(session)
     },
+    onDelta(listener) {
+      deltaListeners.add(listener)
+      return () => {
+        deltaListeners.delete(listener)
+      }
+    },
+    ...(hooks.trace === undefined ? {} : { tracePath: hooks.trace.path }),
   }
 }
 

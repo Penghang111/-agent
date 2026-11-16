@@ -16,7 +16,7 @@
 - **工具调用**：注册、JSON 参数解析、错误结果回投和 `tool/call` / `tool/result` 日志。
 - **repair**：未闭合的 turn、step 和缺失的工具结果用合成事件补齐。
 - **可观测事件**：直接订阅 `session.onEvent()`，Agent 层不维护第二套事件系统。
-- **交互式 CLI**：`npm run chat` 在同一 Session 上多轮对话，流式打印，离线可跑。
+- **交互式 TUI**：`npm run chat` / `./dsh` 四区布局、流式行内重绘、上下历史与 Ctrl+C 取消；非 TTY 自动回退纯文本。
 
 ## 目录结构
 
@@ -30,6 +30,7 @@ agent-harness/
 │   │   ├── prompt.ts           # 单次 prompt 执行
 │   │   ├── trace.ts            # JSONL trace（.dsh/traces）
 │   │   ├── llm-observe.ts      # 流式观察装饰器
+│   │   ├── tui/                # 四区终端 UI（state/view/theme/editor）
 │   │   └── README.md           # app 层职责与依赖方向
 │   ├── plugins/
 │   │   ├── attachment/         # 内存附件
@@ -95,8 +96,9 @@ npm run chat:live
 `src/plugins/providers/deepseek/` 的真实 SSE 适配器，默认 `deepseek-chat`；
 详见该目录的 README。
 
-`check` 已包含 typecheck、测试和 demo；`build` 先清空 `dist/` 再产出，避免陈旧产物。`npm run chat` 启动交互式 CLI，
-默认使用离线 Scripted 适配器，输入 `/exit` 退出，Ctrl+C 中止当前轮并退出。
+`check` 已包含 typecheck、测试和 demo；`build` 先清空 `dist/` 再产出，避免陈旧产物。`npm run chat` / `./dsh`
+启动四区 TUI，默认使用离线 Scripted 适配器，输入 `/exit` 或 Ctrl+D 退出，Ctrl+C 取消当前轮（退出码 130）。
+非 TTY 输入会自动回退为纯文本循环。
 `./dsh` 是同一入口的本地脚本；`./dsh prompt "..."` 单次执行且 stdout 只有正文，
 `./dsh --help` 查看 Commands / Arguments / Options。
 
@@ -108,7 +110,7 @@ npm run chat:live
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 16 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 24 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -182,7 +184,12 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/index.ts` | 公共入口，统一导出各模块，提供 `HarnessDescriptor`、`createAgentHarness()`。 |
 | `src/main.ts` | 薄入口：只调用 `src/app/index.ts` 的 `main()`。 |
 | `src/demo.ts` | 离线端到端示例：脚本 LLM、工具调用与事件日志（`npm run demo`）。 |
-| `src/app/index.ts` | `main(argv)`：校验后分发 help / prompt / interactive；interactive 暂保留 readline。 |
+| `src/app/index.ts` | `main(argv)`：校验后分发 help / prompt / interactive；interactive 调 `startTui()`。 |
+| `src/app/tui/index.ts` | `startTui(runtime)`：session + delta 订阅、增量渲染、退出清理、非 TTY 回退。 |
+| `src/app/tui/state.ts` | 纯状态：消息、流式缓冲、工具状态、步骤计数、错误。 |
+| `src/app/tui/view.ts` | 四区渲染：状态栏 / 会话区 / 输入区 / 快捷键行；固定符号与颜色。 |
+| `src/app/tui/theme.ts` | 8 个语义色 token、ANSI、`stripAnsi`、`NO_COLOR` / `TERM` 降级。 |
+| `src/app/tui/editor.ts` | raw mode 多行输入、Shift+Enter、上下历史、Ctrl+C / Ctrl+D / Esc。 |
 | `src/app/config.ts` | `parseArgs()` 纯解析 + provider 白名单 / 缺 key / `--config` 校验。 |
 | `src/app/runtime.ts` | `createRuntime()`：Agent/Session/tools/LLM 装配，暴露 `cancel` / `whenIdle` / `lastError`。 |
 | `src/app/prompt.ts` | `runOnce()`：单次执行，正文写 stdout，错误写 stderr。 |
@@ -195,6 +202,10 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/tests/deepseek-sse.test.ts` | DeepSeek SSE 离线测试：录制样本映射、分片一致性、缺 key 报错。 |
 | `src/tests/websearch.test.ts` | websearch 离线测试：真实 fixture 解析出 5 条 title/url/snippet、畸形输入报错、注册表登记。 |
 | `src/tests/websearch-e2e.test.ts` | websearch 离线 E2E：scripted tool-call → fixture provider → 最终回答，校验 tool 配对与 turn/step 边界。 |
+| `src/tests/tui-state.test.ts` | TUI 状态：流式、tool/call → tool/result 中间态、错误与非流式回复。 |
+| `src/tests/tui-theme.test.ts` | 8 个色值与 tui-style.md 对齐、NO_COLOR 降级、stripAnsi。 |
+| `src/tests/tui-integration.test.ts` | scripted 一轮 → 帧渲染：`›` / `●` 前缀、正文、ANSI 闭合。 |
+| `src/tests/tui-editor.test.ts` | Shift+Enter、提交、上下历史、Ctrl+C / Ctrl+D。 |
 | `src/plugins/tools/websearch.ts` | `websearch` 工具：`defineTool` + provider 接口 + HN 公开搜索 + 纯解析函数。 |
 | `src/plugins/providers/deepseek/adapter.ts` | DeepSeek `LlmAdapter`：fetch + SSE 流，转发 `AbortSignal`，零第三方依赖。 |
 | `src/plugins/providers/deepseek/sse.ts` | 纯 SSE 解析器：文本/usage/工具调用/终止/错误 chunk。 |
@@ -300,7 +311,7 @@ const agent = createAgent({
 - 消息历史从事件日志推导；
 - LLM 流式适配器与工具调用回投；
 - 工具连续失败达到阈值时提前终止；
-- 交互式 CLI：同一 Session 多轮对话、流式打印与取消；
+- 交互式 TUI：四区布局、流式行内重绘、历史、Ctrl+C 取消与非 TTY 回退；
 - 未闭合 turn/step 的 repair。
 
 刻意未包含：
