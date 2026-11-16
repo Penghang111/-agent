@@ -1,132 +1,180 @@
-# AGENTS.md
+# AGENTS.md — DSH 最小 core 项目工作指南（唯一版本）
+
+> 本文件是**唯一权威版本**，长期规则写这里，当日任务在对话里下。
+> 位置：仓库根目录（与 `package.json` 同级）。Claude Code / Codex / Cursor / Copilot 均可读取。
+> 配套 `CLAUDE.md` 只含一行 `@AGENTS.md`，保证新旧版本 Claude Code 都能加载且不重复。
+> 章节编号固定为 1~12，`docs/product-requirements.md` 的 R5 引用了第 12 节，不要改编号。
 
 ## 项目说明
 
-本项目是参考上游 deepseek-harness 的 `packages/core` 的学习型自研精简实现（UPSTREAM.json 写明 not a fork or full port），不是 fork，核心代码位于 `src/core/`。
-
-目标是把框架精简为**最小可运行骨架**，后续用于爬虫和项目开发。当前按「最小骨架」推进；验收口径未与助教确认前，不要扩大重构范围。报告里不要按「裁剪 fork」叙事。
+- TypeScript **学习型自研精简实现**，参考上游 `deepseek-harness` 的 `packages/core`
+  （`UPSTREAM.json`：0.2.2-rc.1 / commit `fcc0ad4` / "not a fork or full port"）。
+  **不是 fork**，报告里不要按「裁剪 fork」叙事。
+- 目标：最小可运行 Agent 骨架，用于课程作业与后续爬虫 / 项目开发。
+- 当前状态：精简已完成，`npm run check && npm run build` 全绿（8/8 测试、demo 输出
+  `status: 'completed'` / `The sum is 5.`）。详见 `docs/product-requirements.md`。
+- ⚠️ 未决前提：「最小 core」是继续裁剪还是另写更小实现，未与助教确认（台账 R1）。
+  确认前不扩大重构范围、不重写整个 core。
 
 ## 1. 验证与失败处理
 
-任何改动后，依次运行：
+任何改动后依次运行：
 
 ```bash
 npm run check && npm run build
 ```
 
-两者全部通过才算完成（`check` 已含 typecheck + test + demo）。
+`check` 已含 typecheck + test + demo；`build` 生成 `dist/` 并校验 `declaration: true`。
 
-如果失败：
-
-1. 列出文件名、行号和报错原文；
-2. 立即停下，等待确认；
-3. 不许改测试去迁就代码；
-4. 不许用 `any` 或 `@ts-ignore` 绕过问题。
+- 全绿才算完成。失败时列出**文件名 + 行号 + 报错原文**，停下等确认。
+- 不许改测试去迁就代码，不许用 `any` / `@ts-ignore` 绕过检查。
 
 ## 2. 精简顺序
 
-精简任务一次只动一层，顺序固定为：
+一次只动一层，顺序固定：
 
 ```text
 session → agent-loop → llm → agent
 ```
 
-当前层验证通过后，才能进入下一层。不要跨层同时重构。
+当前层验证通过后才进下一层，不跨层同时重构。
+**体检已证明 `llm/` 与 `agent/` 下 11 个文件全部有引用、无重复实现，
+不再删这两个目录下的文件**——精简已到头，再删即为删而删。
 
 ## 3. 删除与引用清理
 
-- 删除文件前，先全仓 `grep` 确认没有引用。
-- 先清理引用，再删除文件。
-- 默认只做删除和引用清理，严禁改动保留功能的业务逻辑。
-- 如果必须内联某段逻辑才能删干净，先停下说明原因，等待确认后再做。
+- 删文件前先全仓 `grep` 确认无引用；**先清引用，再删文件**。
+- 默认只做「删除 + 引用清理」，严禁改动保留功能的业务逻辑。
+- 确需内联某段逻辑才能删干净，先停下说明原因，等确认后再做。
 
-## 4. 最小 core 红线
+## 4. 最小 core 红线（不许简化掉）
 
-以下能力不允许在精简中移除或弱化：
-
-- `session` 是 append-only 事件日志，消息必须由 `deriveMessages()` 派生；
-- `repair.ts` 保留，并且可测试；
-- `agent-loop` 是唯一包含循环逻辑的地方；
-- 重试、超时、限流只允许放在 LLM adapter 内部；
-- `tools` 包内不放任何具体工具实现；
-- 系统提示词每轮重新拼接，但必须保持字节级稳定；
-- 循环必须保留四种终止条件（均已实现）：
+- `session` 是 **append-only 事件日志**，唯一事实源；模型可见消息由
+  `deriveMessages()` 从事件流**派生**。禁止退化成 `messages: []` 数组。
+- 事件写入前 JSON 克隆并深冻结；`repair.ts` 负责从日志重放恢复，必须保留且可测。
+- **turn/step 边界闭合**：每个 `turn/start` 有 `turn/end`、每个 `step/start` 有
+  `step/end`、每个 `tool/call` 有且只有一条 `tool/result`。
+- **队列语义不能混用**：`followup` / `steer` / `inject` / `cancel` 各自行为由契约测试覆盖，
+  `inject()` 不得唤醒空闲 Agent。
+- `agent-loop` 是**唯一含循环逻辑**的地方；重试、超时、限流一律不许写进 loop。
+- `llm` 是 provider 中立的 seam，且**只认流**：`LlmAdapter.stream()` 返回
+  `AsyncIterable<LlmStreamChunk>`（text-delta / tool-call / usage / done / error）。
+  新增供应商实现 `LlmAdapter` 并注册，不要在 loop 里写厂商分支。
+- `tools` 只放注册表 + 执行流水线，包内不放任何具体工具实现。
+  新增工具用 `defineTool<In, Out>({ name, description, parameters, execute(input, ctx) })`
+  + `createToolRegistry([...])`；I/O 必须转发 `ctx.signal` 保证 `cancel()` 有效。
+- 系统提示词每轮重拼但内容**字节级稳定**（保 KV cache 前缀命中）；历史只追加不重写。
+- 循环**四种终止条件**（均已实现，第 8 个测试覆盖连续失败分支）：
   a) 模型不再请求工具（正常完成）
-  b) `cancel()` 中止（项目真实队列语义，见 `agent.md`）
-  c) 达到 `maxSteps`（防死循环）
-  d) 工具连续失败 N 次（防抖动空转烧 token；阈值 `maxConsecutiveToolFailures`，默认 3）
-  工具报错时把错误信息回喂给模型，让它自己决定换方法，不要直接崩溃。
+  b) `cancel()` 中止
+  c) 达到 `maxSteps`
+  d) 工具连续失败 N 次（默认阈值 3，可配置）
+  四条并列，不要互相替换；工具报错时把错误信息回喂模型，不要直接崩溃。
+- 底层模块不得反向 import `agent`，避免循环依赖。
 
-## 5. 已移除能力
+## 5. 已移除能力（不要恢复）
 
-以下能力已经移除，不要恢复：
+`fork` · `request/header` 与 `ensureRequestHeader()` · `surface` 投影 · `tool-history` ·
+`seq-ranges` · 权限审批体系（`PermissionPolicy` / `PermissionAction` /
+`createPermissionRequest` 等） · `SessionStore.fork()` · `snapshot()` ·
+`toolHistory()` · `requestHeader()` · `session/end-seed` · `isSeeded` ·
+`inheritedEventCount` · `TurnEndReasonKind` 里的 `'forked'`
 
-- fork
-- `request/header`（仅为历史记录，代码中已无此符号）
-- `session/end-seed`、`isSeeded`、`inheritedEventCount`、`TurnEndReasonKind` 的 `'forked'`（仅为历史记录，代码中已无此符号）
-- surface
-- tool-history
-- seq-ranges
-- 权限审批体系
-- `SessionStore.fork()`
-- `snapshot()`
-- `toolHistory()`
-- `requestHeader()`
+已删文件：`session/{fork,request-header,seq-ranges,surface,tool-history,preparation}.ts`、
+`scope/permission.ts`。
+> 本清单仅为**历史记录**，代码中已无上述符号；发现残留引用就清掉，不要把文件加回来。
 
-## 6. 能力沉淀
+## 6. 能力沉淀（面向后续爬虫 / 项目开发）
 
-- 可复用能力做成注册工具，一个工具一个文件，`agent-loop/` 零改动。
-- 跑通的任务固化成 `recipes/<name>.json`。
-- 涉及网络的任务，先用 `load_fixture` 本地样本跑通。
-- 生成后自己运行测试并修到全绿；全绿前不许说完成。
-- 不做模型微调。
+- **不做模型微调**：能力提升只通过「加工具 + 加配方 + 补测试」实现。
+- **工具化**：可复用能力做成注册工具，一个工具一个文件，`agent-loop/` 零改动；
+  选择器、站点地址、字段清单等可变项放配置文件，不写死在代码里。
+- **配方化**：跑通的任务固化为 `recipes/<name>.json`（目标 + 字段 + 选择器 + 存储）。
+- **离线优先**：涉及网络的任务先用 `load_fixture` 在本地样本跑通，再访问真实目标；
+  每个任务必须有基于 fixture 的断言测试。
+- **自动验收**：生成后自己跑到全绿，全绿前不许说完成。
+- ⏸ **爬虫工具与配方等课程安排后再做**，当前阶段不创建、不建 `recipes/`、不写 fixture。
 
-## 7. 爬虫合规
+## 7. 合规与安全闸
 
-- 遵守 `robots.txt`；
-- 只抓取公开数据；
-- 控制抓取频率；
-- 不绕过反爬机制；
-- 不碰登录态和个人信息。
+- 遵守 `robots.txt`、只抓公开数据、控制请求频率、不绕过反爬、
+  不碰登录态和个人信息；必要时改用公开数据集。
+- 对外发送、删除文件、改权限、金额类操作：**必须人工确认**。
+- 每步留日志：输入、输出、耗时、失败原因，便于回滚。
+- 涉及专业结论、数据、代码行为的内容，最终由我复核。
 
 ## 8. 代码约定
 
-- API key 只走环境变量，不写进代码或仓库。
-- TypeScript 严格模式，不使用 `any` 或 `@ts-ignore` 绕过检查。
-- 代码、注释、README 必须同步修改。
-- 项目已有 `createScriptedLlmAdapter` / `createFunctionLlmAdapter` / `createEchoLlmAdapter` 三种离线适配器，禁止另建 `MockAdapter` 或第二套 mock。
+- TypeScript 严格模式，不关 `strict`，不用 `any` / `@ts-ignore` 绕过。
+- API key 只走环境变量（如 `DEEPSEEK_API_KEY`），不写进代码、不提交。
+- `llm/adapter.ts` 已有 `createScriptedLlmAdapter` / `createFunctionLlmAdapter` /
+  `createEchoLlmAdapter` 三种离线适配器，测试与 demo 靠它们离线跑通。
+  **禁止另建 `MockAdapter` 或第二套 mock**。
+- 不引入第三方运行时依赖，除非明确需要。
+- **代码、注释、README、台账必须同步**：删了能力就删对应事件类型、旧注释和文档描述，
+  不留残影（`session/README.md` 的 "surface replace" 旧术语已清）。
+- **改动隔离（软约束，尽量而非强制）**：改动前用一两句话声明影响面（计划改的文件、触及的模块数）；
+  改动方式上优先扩展、少动已有签名——能加新文件就不改老文件，能加带默认值的可选参数
+  就不改函数签名，能组合就不侵入。触及多个模块时不用停下，但要说明原因；
+  改完后汇报实际文件清单与触及模块数，供复盘。
+- **依赖方向（唯一硬约束）**：`core/` 不 import `app/`、`plugins/`；底层不反向 import `agent`；
+  新增工具走「加文件 + 注册」。违反依赖方向必须停下确认，其余情况可自主发挥。
 
 ## 9. 每步输出与提交
 
-每完成一步，汇报：
-
-1. 改了哪些文件；
-2. 为什么改；
-3. 怎么验证；
-4. diff 摘要。
-
-如果改崩了，用 `git checkout` 回退。不要自动 `git commit`；每完成一层，提示确认后提交一次。
+每完成一步汇报四件事：改了哪些文件 / 为什么 / 怎么验证 / diff 摘要。
+崩了就 `git checkout` 回退，不要攒到一起调。
+**不要自动 `git commit`**；每完成一层提示我提交一次，便于做改前/改后对比。
 
 ## 10. 当前已知事项
 
-- 事件词汇表、README.md 和 agent.md 的旧描述已同步清理；seed/fork 相邻符号已清除。
-- 仓库根目录有 agent.md（小写单数），不是 AI 自动加载的指令文件；保留为开发者维护指南，内容变更需同步。
+- `agent.md` 是项目自带的维护说明（架构、核心不变量、扩展方式、验收标准），
+  内容有效、**不是 AI 自动加载的指令文件**，保留不要删。
+- `docs/product-requirements.md` 是任务台账，`README.md` 是对外说明，三者与代码同步维护。
+- 无关 `docs/` 不自动生成，但任务台账固定为 `docs/product-requirements.md`。
+- 目录速览：
+  ```
+  src/
+    core/session/        append-only 事件日志 + deriveMessages + repair
+    core/agent-loop/     唯一主循环 + tool-loop
+    core/agent/          队列 / driver / turn 投影（接口 + 运行时）
+    core/llm/            流式适配器 + 消息组装
+    core/scope/          每个 agent 的独立注册空间
+    core/system-prompt/  段落注册 + 每轮渲染
+    core/tools/          注册表 + 执行流水线（不含具体工具）
+    attachment/          内存附件（后续 fixture 载体，保留）
+    main.ts              demo 入口（npm run demo）
+    index.ts             公共导出
+    tests/               契约测试
+  docs/product-requirements.md   任务台账
+  ```
+- 已知残留已清完；**文档漂移**作为风险记在台账 R5，靠第 12 节每轮自检兜住。
 
 ## 11. 效率指标（实验报告要用）
 
-每完成一层记录：文件数 / 总行数 / 最长函数行数 / 最大嵌套深度 /
-LLM 调用次数 / 总 token / 端到端耗时 / 新增一个工具需改几个文件 /
-能否离线 mock 测试。改前数值从 refactor 分支初始 commit 7dba0ea 取。
-注意：该 commit 是在两轮精简之后才 git init 的，不含被删的 fork.ts 等文件，
-只能作为后续 A~E 阶段基线，不能作为「精简前 vs 精简后」的对比。
-若 UPSTREAM.json 记录了上游地址，可另行从上游重建精简前基线。
+| 指标 | 采集方式 | 当前值 |
+| --- | --- | --- |
+| 核心源码规模 | 与上游 `packages/core` 对比 | 2,438 行 / 上游 14,673 行 = **16.6%** |
+| 文件数 / 总行数 / 最长函数 / 最大嵌套 | `git diff --stat` + AST 统计 | 最长函数 150 行 `runTurn`，嵌套深度 5 |
+| 新增一个工具需改几个文件 | 实操验证 | **1 个工具文件 + 1 处注册，`agent-loop/` 0 改动** |
+| 契约测试 / 能否离线 | `npm test` | **8 个，全离线、无 API key** |
+| LLM 调用次数 | 同一 demo 改前改后 | 2 次；改前可比数据未取得 |
+| 总 token | usage 统计 | **未取得**（Scripted 适配器不提供 usage） |
+| 端到端耗时 | 计时 | 中位 1.664 秒，**含 npm + ts-node 启动** |
+
+口径说明：上游是完整 harness 的 10 个包（含沙箱 / 权限 / 压缩 / 子代理 / Skills / MCP），
+本地是「只实现核心脊柱、非目标能力不做」，**不是删掉 83% 功能**。
+总 token 与耗时不适合当「效率提升」证据，改用 LLM 调用次数与改动文件数作代理指标；
+查不到就写「未取得」，**严禁编数字**。
+`git init` 发生在两轮精简之后，无「精简前」本地 commit，故用上游 `fcc0ad4` 做
+「参考源 → 最小实现」对比（台账 R2）。
 
 ## 12. 任务台账自动维护
 
 - `docs/product-requirements.md` 是本项目的任务台账，指标、里程碑状态、风险表都记在那里。
-- 每完成一轮任务，必须同步更新它：把本轮实际改动填入指标「当前值」、
+- **每完成一轮任务，必须同步更新它**：把本轮实际改动填入指标「当前值」、
   把完成的里程碑标为「已完成」，并在风险表补充本轮新发现的风险。
 - 只填真实测得的数据；查不到写「未取得」，严禁编数字或把「计划」写成「已完成」。
 - 每轮结束顺带检查 `AGENTS.md` 本身是否与代码一致（尤其终止条件、命令、
   已移除能力清单），不一致就一并更新，并在汇报里说明改了哪几处。
-- 台账更新与本轮代码一起提交，但不要自动 commit。
+- 台账更新与本轮代码一起提交，但不要自动 `commit`。
