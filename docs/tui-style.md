@@ -187,7 +187,7 @@ agent-harness — 命令行智能体
 - `Enter`：发送当前输入。
 - `Shift+Enter`：在当前输入中换行。
 - 空行（trim 后为空）不发送。
-- `↑` / `↓`：翻历史；由 Node readline 提供，**不重写历史实现**。
+- `↑` / `↓`：历史回看由 `src/app/tui/editor.ts` 自管（raw mode + StringDecoder），上下箭头翻历史、草稿可恢复，不依赖 Node readline。T1 阶段用 readline 的历史，T3 换 TUI 后已由 editor 接管。
 - 多行输入时，输入区从 1 行扩展为 N 行，其他三区位置不变。
 
 ### 8.2 退出与取消
