@@ -18,8 +18,13 @@ export const MAX_WEBSEARCH_LIMIT = 10
 export const WEBSEARCH_DESCRIPTION =
   'Search public web sources when the answer depends on current or external ' +
   'information not present in the conversation, such as news, releases, ' +
-  'documentation, community discussions, or fact-checking. Returns ' +
-  '{ provider, results: [{ title, url, snippet }] }. The search backend is ' +
+  'documentation, community discussions, or fact-checking. The configured ' +
+  'backend is Hacker News Algolia story search and returns results by ' +
+  'relevance. Pass only search keywords in `query`: do not add a site name, ' +
+  'do not use `site:` syntax, and do not write a full sentence. Correct: ' +
+  'query: "TypeScript". Incorrect: query: "site:news.ycombinator.com ' +
+  'TypeScript popular posts". `limit` is an integer from 1 to 10 (default 5). ' +
+  'Returns { provider, results: [{ title, url, snippet }] }. The backend is ' +
   'configured by the host and is not selectable by the model. Do not use this ' +
   'for local file access or code execution.'
 

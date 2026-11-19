@@ -14,6 +14,15 @@ websearch({ query: string, limit?: integer 1-10 = 5 })
 - `results` 统一为 `{ title, url, snippet }`，顺序为后端返回顺序。
 - 旧版的 `provider` 工具参数已移除：模型不应选择后端。
 
+### query 用法
+
+- `query` 只传搜索关键词本身，例如 `TypeScript`。
+- 不要加站点名、不要用 `site:` 语法、不要写成完整句子。
+- 默认后端是 Hacker News Algolia 的 story 搜索，按相关度返回。
+- `limit` 为 1–10，默认 5。
+- 正例：`{ "query": "TypeScript" }`
+- 反例：`{ "query": "site:news.ycombinator.com TypeScript popular posts" }`
+
 ## 能力边界
 
 - 默认后端是 **Hacker News（Algolia）公开 API**：免 key、公开数据，适合技术/产品类话题。
