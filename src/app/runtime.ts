@@ -22,6 +22,7 @@ import type {
   ScriptedTurnFactory,
   Session,
 } from '../index'
+import { createCrawlerPlugin } from '../plugins/crawler'
 import { createDeepSeekAdapter } from '../plugins/providers/deepseek'
 import { createWebsearchPlugin } from '../plugins/websearch'
 import { DEFAULT_PROVIDER, defaultModel } from './config'
@@ -136,6 +137,7 @@ export function createRuntime(
   })
   const tools = createToolRegistry()
   createWebsearchPlugin().register(tools)
+  createCrawlerPlugin().register(tools)
   const llm =
     hooks.llm ?? createDefaultLlm(config.provider, config.model, emitDelta)
   const session = createSessionStore().create({

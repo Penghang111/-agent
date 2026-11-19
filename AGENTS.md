@@ -11,7 +11,7 @@
   （`UPSTREAM.json`：0.2.2-rc.1 / commit `fcc0ad4` / "not a fork or full port"）。
   **不是 fork**，报告里不要按「裁剪 fork」叙事。
 - 目标：最小可运行 Agent 骨架，用于课程作业与后续爬虫 / 项目开发。
-- 当前状态：精简已完成，`npm run check && npm run build` 全绿（24/24 测试、demo 输出
+- 当前状态：精简已完成，`npm run check && npm run build` 全绿（45/45 测试、demo 输出
   `status: 'completed'` / `The sum is 5.`）。详见 `docs/product-requirements.md`。
 - ⚠️ 未决前提：「最小 core」是继续裁剪还是另写更小实现，未与助教确认（台账 R1）。
   确认前不扩大重构范围、不重写整个 core。
@@ -93,9 +93,13 @@ session → agent-loop → llm → agent
 - **离线优先**：涉及网络的任务先用 `load_fixture` 在本地样本跑通，再访问真实目标；
   每个任务必须有基于 fixture 的断言测试。
 - **自动验收**：生成后自己跑到全绿，全绿前不许说完成。
-- ⏸ **爬虫工具与配方等课程安排后再做**；当前仅按课程任务新增
-  `plugins/websearch/`（模块化公开搜索插件），`fixtures/websearch/` 只用于离线解析测试，
-  仍不建 `recipes/`、不抓取目标站点。
+- **爬虫通用工具已按课程 B 阶段落地**：`plugins/crawler/` 提供
+  `fetch_page` / `parse_html` / `save_csv` / `load_fixture`，离线测试在
+  `tests/plugins/crawler/`。
+- **recipe #1 / #2 已按 C、D 阶段固化**：`recipes/books.json`、`recipes/quotes.json`
+  记录站点 / 选择器 / 字段 / 存储路径 / 频率；新增爬虫只加一个 recipe 文件，
+  可变项只放 recipe。D 阶段实测已有代码改动为 0。
+  `fixtures/websearch/` 与 `fixtures/crawler/` 只用于离线解析测试，不抓取分页。
 
 ## 7. 合规与安全闸
 
@@ -158,13 +162,18 @@ session → agent-loop → llm → agent
     plugins/attachment/  内存附件（后续 fixture 载体，保留）
     plugins/providers/   真实 provider 适配器（deepseek，零第三方依赖）
     plugins/websearch/   模块化搜索插件（types/tool/backends，默认 HN）
+    plugins/crawler/     爬虫通用工具（fetch_page/parse_html/save_csv/load_fixture）
     main.ts              CLI 薄入口（只调用 app main）
     demo.ts              离线 demo（npm run demo）
     index.ts             公共导出
     tests/               契约测试
   dsh                    本地启动脚本
   fixtures/websearch/    websearch 真实搜索样本（离线测试，不联网）
+  fixtures/crawler/      crawler 手写样本 + books/quotes 真实首页样本（离线测试，不联网）
+  recipes/books.json     recipe #1：books.toscrape.com 单页 → books.csv
+  recipes/quotes.json    recipe #2：quotes.toscrape.com 单页 → quotes.csv
   tests/plugins/websearch/  websearch 的 .spec.ts（顶层测试，tsconfig.test.json 覆盖）
+  tests/plugins/crawler/    crawler 的 .spec.ts（含 books recipe 端到端）
   docs/product-requirements.md   任务台账
   ```
 - 已知残留已清完；**文档漂移**作为风险记在台账 R5，靠第 12 节每轮自检兜住。
@@ -176,7 +185,8 @@ session → agent-loop → llm → agent
 | 核心源码规模 | 与上游 `packages/core` 对比 | 2,438 行 / 上游 14,673 行 = **16.6%** |
 | 文件数 / 总行数 / 最长函数 / 最大嵌套 | `git diff --stat` + AST 统计 | 最长函数 150 行 `runTurn`，嵌套深度 5 |
 | 新增一个工具需改几个文件 | 实操验证 | **1 个工具文件 + 1 处注册，`agent-loop/` 0 改动** |
-| 契约测试 / 能否离线 | `npm test` | **24 个，全离线、无 API key** |
+| 新增一个爬虫需改几个文件 | 实操验证（books → quotes） | **1 个 recipe 文件，已有代码 0 改动** |
+| 契约测试 / 能否离线 | `npm test` | **45 个，全离线、无 API key** |
 | LLM 调用次数 | 同一 demo 改前改后 | 2 次；改前可比数据未取得 |
 | 总 token | usage 统计 | **未取得**（Scripted 适配器不提供 usage） |
 | 端到端耗时 | 计时 | 中位 1.664 秒，**含 npm + ts-node 启动** |

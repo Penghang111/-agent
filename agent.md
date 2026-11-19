@@ -21,7 +21,7 @@
 ```bash
 npm run typecheck   # 严格类型检查
 npm run build       # 先清空 dist/ 再 tsc 输出
-npm test            # 24 个运行时契约测试
+npm test            # 45 个运行时契约测试
 npm run demo        # 运行 src/demo.ts 离线示例
 npm run prompt      # 单次 prompt（src/main.ts prompt）；-- 追加参数
 npm run chat        # 运行 src/main.ts 交互式终端（离线，无需 key）
@@ -53,7 +53,8 @@ src/
 │   ├── attachment/       # 内存附件
 │   ├── providers/
 │   │   └── deepseek/     # DeepSeek SSE 适配器（fetch，零依赖）
-│   └── websearch/        # 搜索插件（types/tool/backends，默认 HN）
+│   ├── websearch/        # 搜索插件（types/tool/backends，默认 HN）
+│   └── crawler/          # 抓取/解析/CSV/fixture 四个通用工具
 ├── core/
 │   ├── agent/            # 队列、driver、turn 请求投影
 │   ├── agent-loop/       # turn/step 执行循环与工具批次
@@ -71,7 +72,11 @@ src/
 
 dsh                       # 本地启动脚本
 fixtures/websearch/       # websearch 真实搜索样本（离线测试）
+fixtures/crawler/         # crawler 手写样本 + books/quotes 首页真实样本（离线测试）
+recipes/books.json        # recipe #1：books 单页 → books.csv
+recipes/quotes.json       # recipe #2：quotes 单页 → quotes.csv
 tests/plugins/websearch/  # websearch .spec.ts（顶层测试）
+tests/plugins/crawler/    # crawler .spec.ts（含 books recipe 端到端）
 ```
 
 ## 运行时分层
@@ -218,7 +223,7 @@ interface LlmAdapter {
 
 一次修改至少满足：
 
-1. `npm run check` 通过（typecheck + 24/24 tests + demo）。
+1. `npm run check` 通过（typecheck + 45/45 tests + demo）。
 2. `npm run build` 通过。
 3. `npm run demo` 输出 `status: 'completed'` 和 `The sum is 5.`。
 4. 新增行为有对应测试；修改队列或事件顺序时必须同步更新契约测试。

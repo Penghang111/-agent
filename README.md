@@ -36,7 +36,8 @@ agent-harness/
 │   │   ├── attachment/         # 内存附件
 │   │   ├── providers/
 │   │   │   └── deepseek/       # DeepSeek SSE 适配器
-│   │   └── websearch/          # websearch 插件（types/tool/backends）
+│   │   ├── websearch/          # websearch 插件（types/tool/backends）
+│   │   └── crawler/            # 爬虫通用工具（fetch/parse/save/load）
 │   ├── core/
 │   │   ├── agent/              # 队列与驱动
 │   │   ├── agent-loop/         # turn/step 循环
@@ -56,9 +57,15 @@ agent-harness/
 │   ├── tui-style.md            # TUI 风格规范
 │   └── websearch.md            # websearch 能力/配置/后端接入
 ├── tests/
-│   └── plugins/websearch/      # tool.spec.ts + backends.spec.ts
+│   └── plugins/
+│       ├── websearch/          # tool.spec.ts + backends.spec.ts
+│       └── crawler/            # 4 个工具 + 端到端 + books recipe .spec.ts
 ├── fixtures/
-│   └── websearch/sample.json   # websearch 真实搜索样本（离线测试）
+│   ├── websearch/sample.json   # websearch 真实搜索样本（离线测试）
+│   └── crawler/                # 手写样本 + books/quotes 真实首页样本（离线测试）
+├── recipes/
+│   ├── books.json              # recipe #1：站点/选择器/字段/存储/频率
+│   └── quotes.json             # recipe #2：新增爬虫只加配置，代码 0 改动
 ├── .editorconfig
 ├── .env.example
 ├── .gitignore
@@ -114,7 +121,7 @@ npm run chat:live
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 24 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 45 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -206,6 +213,11 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/tests/deepseek-sse.test.ts` | DeepSeek SSE 离线测试：录制样本映射、分片一致性、缺 key 报错。 |
 | `tests/plugins/websearch/tool.spec.ts` | websearch 解析、畸形输入、插件注册、参数 schema（无 `provider`）。 |
 | `tests/plugins/websearch/backends.spec.ts` | fixture backend → scripted tool-call → 最终回答，校验 tool 配对与边界。 |
+| `tests/plugins/crawler/*.spec.ts` | 21 个离线测试：`fetch_page` 注入 fake fetch（超时/取消/截断）、`parse_html` fixture 提取与选择器边界、`save_csv` RFC 4180、`load_fixture` 越界/上限，以及 `load_fixture → parse_html → save_csv` 端到端。 |
+| `tests/plugins/crawler/books-recipe.spec.ts` | recipe #1：读取 `recipes/books.json`，用 fixture 跑通三工具链路，断言 20 行 CSV、逗号书名转义、tool 配对与边界闭合。 |
+| `tests/plugins/crawler/quotes-recipe.spec.ts` | recipe #2：读取 `recipes/quotes.json`，断言 10 行 CSV、引号/逗号转义、tool 配对与边界闭合。 |
+| `recipes/books.json` | recipe #1：`books.toscrape.com` 单页 → 书名/价格/评分 → `books.csv`；含频率与合规约束。 |
+| `recipes/quotes.json` | recipe #2：`quotes.toscrape.com` 单页 → 名言/作者/标签 → `quotes.csv`；新增爬虫只加此配置，已有代码 0 改动。 |
 | `src/tests/tui-state.test.ts` | TUI 状态：流式、tool/call → tool/result 中间态、错误与非流式回复。 |
 | `src/tests/tui-theme.test.ts` | 8 个色值与 tui-style.md 对齐、NO_COLOR 降级、stripAnsi。 |
 | `src/tests/tui-integration.test.ts` | scripted 一轮 → 帧渲染：`›` / `●` 前缀、正文、ANSI 闭合。 |
@@ -215,6 +227,9 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/plugins/websearch/tool.ts` | `defineTool`、query/limit 参数、输出 schema 与 render。 |
 | `src/plugins/websearch/backends/hackernews.ts` | 默认 HN backend + 纯解析函数。 |
 | `src/plugins/websearch/README.md` | 配置、挂载、结果语义、能力边界、后端接入。 |
+| `src/plugins/crawler/index.ts` | `createCrawlerPlugin({ cwd, fixtureDir, fetchImpl, ... })` 入口，一次注册 4 个工具。 |
+| `src/plugins/crawler/{fetch-page,parse-html,save-csv,load-fixture}.ts` | 抓取（转发 `ctx.signal`）、正则选择器提取、RFC 4180 CSV、fixtures 读取。 |
+| `src/plugins/crawler/README.md` | 参数、配置、能力边界（非 DOM 引擎）与合规说明。 |
 | `src/plugins/providers/deepseek/adapter.ts` | DeepSeek `LlmAdapter`：fetch + SSE 流，转发 `AbortSignal`，零第三方依赖。 |
 | `src/plugins/providers/deepseek/sse.ts` | 纯 SSE 解析器：文本/usage/工具调用/终止/错误 chunk。 |
 | `src/plugins/providers/deepseek/index.ts` | `createDeepSeekAdapter()` 与 SSE 解析器导出。 |
