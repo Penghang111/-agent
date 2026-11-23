@@ -21,13 +21,13 @@ import type {
   LlmRuntime,
   ScriptedTurnFactory,
   Session,
+  ToolRegistry,
 } from '../index'
-import { createCrawlerPlugin } from '../plugins/crawler'
 import { createDeepSeekAdapter } from '../plugins/providers/deepseek'
-import { createWebsearchPlugin } from '../plugins/websearch'
 import { DEFAULT_PROVIDER, defaultModel } from './config'
 import type { Config } from './config'
 import { createObservingLlmAdapter } from './llm-observe'
+import { getPreset } from './presets'
 import type { Trace } from './trace'
 
 /** Options kept for the existing test-facing `createChatAgent()` helper. */
@@ -54,6 +54,8 @@ export interface RuntimeHooks {
 }
 
 export interface AppRuntime extends ChatHarness {
+  /** Tool registry assembled from the selected preset. */
+  readonly tools: ToolRegistry
   cancel(reason?: string): void
   whenIdle(): Promise<void>
   /** Message from the most recent failed turn, if any. */
@@ -135,9 +137,11 @@ export function createRuntime(
   const scope = createScope('chat', {
     metadata: { purpose: config.mode === 'prompt' ? 'prompt-cli' : 'interactive-cli' },
   })
+  const preset = getPreset(config.preset ?? 'default')
   const tools = createToolRegistry()
-  createWebsearchPlugin().register(tools)
-  createCrawlerPlugin().register(tools)
+  for (const createPlugin of preset.tools) {
+    createPlugin().register(tools)
+  }
   const llm =
     hooks.llm ?? createDefaultLlm(config.provider, config.model, emitDelta)
   const session = createSessionStore().create({
@@ -166,6 +170,7 @@ export function createRuntime(
   return {
     agent,
     session,
+    tools,
     provider: config.provider,
     model: config.model,
     cancel(reason = 'Agent cancelled') {

@@ -7,6 +7,7 @@
  */
 
 import { existsSync } from 'node:fs'
+import { DEFAULT_PRESET_ID } from './presets/types'
 
 export type AppMode = 'interactive' | 'prompt' | 'help'
 
@@ -14,6 +15,7 @@ export interface Config {
   readonly mode: AppMode
   readonly provider: string
   readonly model: string
+  readonly preset?: string
   readonly configPath?: string
   readonly promptText?: string
 }
@@ -22,6 +24,7 @@ export interface ParsedArgs {
   readonly mode: AppMode
   readonly provider?: string
   readonly model?: string
+  readonly preset?: string
   readonly configPath?: string
   readonly promptText?: string
 }
@@ -58,6 +61,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
 
   let provider: string | undefined
   let model: string | undefined
+  let preset: string | undefined
   let configPath: string | undefined
   const positionals: string[] = []
 
@@ -73,6 +77,10 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
       model = requireValue(argv, ++index, '--model')
     } else if (argument.startsWith('--model=')) {
       model = requireInlineValue(argument, '--model')
+    } else if (argument === '--preset') {
+      preset = requireValue(argv, ++index, '--preset')
+    } else if (argument.startsWith('--preset=')) {
+      preset = requireInlineValue(argument, '--preset')
     } else if (argument === '--config') {
       configPath = requireValue(argv, ++index, '--config')
     } else if (argument.startsWith('--config=')) {
@@ -104,6 +112,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     mode,
     ...(provider === undefined ? {} : { provider }),
     ...(model === undefined ? {} : { model }),
+    ...(preset === undefined ? {} : { preset }),
     ...(configPath === undefined ? {} : { configPath }),
     ...(promptText === undefined ? {} : { promptText }),
   }
@@ -125,6 +134,7 @@ export function resolveConfig(
       mode: 'help',
       provider: DEFAULT_PROVIDER,
       model: defaultModel(DEFAULT_PROVIDER, env),
+      preset: DEFAULT_PRESET_ID,
     }
   }
 
@@ -156,6 +166,7 @@ export function resolveConfig(
     mode: parsed.mode,
     provider,
     model: parsed.model ?? defaultModel(provider, env),
+    preset: parsed.preset ?? DEFAULT_PRESET_ID,
     ...(parsed.configPath === undefined ? {} : { configPath: parsed.configPath }),
     ...(parsed.promptText === undefined ? {} : { promptText: parsed.promptText }),
   }

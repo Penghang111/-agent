@@ -10,10 +10,10 @@
 
 | 编号 | 指标 | 验收方式 | 当前值 | 状态 |
 | --- | --- | --- | --- | --- |
-| M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行（本轮未变）/ 上游 14,673 = 16.6%；src 总计 8,449 行（app 2,224 / plugins 2,534，其中 crawler 1,403） | 已达成 |
+| M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行（本轮未变）/ 上游 14,673 = 16.6%；src 总计 8,722 行（app 2,357 / plugins 2,534，其中 websearch 427、crawler 1,403） | 已达成 |
 | M-02 | 扩展成本 | 新增工具 / 爬虫需改几个文件 | 新增工具：1 个工具文件 + 1 处注册，agent-loop 0 改动；新增爬虫（D 阶段 books→quotes）：仅 1 个 recipe 文件，**已有代码 0 改动** | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 45/45 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 45 个（基线 4 个，+41；本轮 recipe #2 +1） | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 48/48 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 48 个（基线 4 个，+44；本轮 preset +1，工作区既有 TUI 改动 +2） | 已达成 |
 | M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-19 自检通过：三份文档与代码一致（含 crawler 工具 / recipe #1、#2 / 测试 / 目录树） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
@@ -40,8 +40,19 @@
 | M13 | 爬虫 B 阶段：`fetch_page` / `parse_html` / `save_csv` / `load_fixture` + 离线测试 | 已完成（2026-11-19；43/43，core/agent-loop 0 改动） |
 | M14 | 爬虫 C 阶段：recipe #1 `books.json`（书名/价格/评分 → books.csv） | 已完成（2026-11-19；44/44，src 0 改动；fixture 与真实单页 CSV 字节一致） |
 | M15 | 爬虫 D 阶段：recipe #2 `quotes.json`（名言/作者/标签 → quotes.csv），验证「新增爬虫只加配置」 | 已完成（2026-11-19；45/45，已有代码 0 改动，配置文件 +1；fixture 与真实单页 CSV 字节一致） |
+| M16 | app preset：`presets/{types,default,index}` + `--preset`（默认 default） | 已完成（2026-11-23；48/48，core/crawler/websearch 工具源码 0 改动） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
+
+### 3.1 preset 原理对照（2026-11-23）
+
+| 官方 DSH preset 思想 | 本项目实现 |
+| --- | --- |
+| 一份配置决定 agent 挂哪些能力 | `Preset.tools` 工具工厂列表 |
+| Cordis 插件 / 加载器 | 普通 TS 模块 + `register(registry)` |
+| `agent.cordis.yml` / `preset.yml` | TS 模块导出；无 YAML 依赖 |
+| skills / persona 插件 | 未实现；`persona` / `prompt` 字段仅预留未消费 |
+| 多种内置 preset | 当前仅 `default`；`getPreset(id)` 已留按 id 选择口子 |
 
 ## 4. 风险与开放问题
 
@@ -80,3 +91,5 @@
 2026-11-19 爬虫 C 阶段（recipe #1）：`robots.txt` 返回 404（无规则），用 `fetch_page` 抓取 `https://books.toscrape.com/` 首页 1 次（200，51,294 字节）存为 `fixtures/crawler/books-sample.html`；选择器全部使用现有简单语法：`img.thumbnail@alt`（完整书名）、`.price_color`、`p.star-rating` class + 正则（评分），三列各 20 条且顺序一致。新增 `recipes/books.json`（URL / 选择器 / 字段 / `books.csv` / 频率限制）与 `tests/plugins/crawler/books-recipe.spec.ts`；本地 fixture 走 agent-loop 通过后，再访问真实站点 1 次，两次 `books.csv` **字节完全一致**（首行 `A Light in the Attic,£51.77,Three`，末行 `It's Only the Himalayas,£45.17,Two`）。本轮代码文件改动 0、配置文件 1、新 fixture 1；全量 44/44，`npm run check && npm run build` 全绿。真实 DeepSeek 因无法把 51KB 工具结果再传给 `parse_html` 而停止，记为风险 R13。
 
 2026-11-19 爬虫 D 阶段（recipe #2，一次性完成判定）：`https://quotes.toscrape.com/robots.txt` 返回 404（无规则），用 `fetch_page` 抓取首页 1 次（200，11,064 字节）存为 `fixtures/crawler/quotes-sample.html`；选择器全部复用现有语法：`span.text`、`small.author`、`meta.keywords@content`（标签按名言分组，逗号分隔），三列各 10 条。新增 `recipes/quotes.json` 与 `tests/plugins/crawler/quotes-recipe.spec.ts`；本地 fixture 走 agent-loop 通过后，再访问真实站点 1 次，两次 `quotes.csv` **字节完全一致**（首行 Albert Einstein，末行 Steve Martin）。**结论：新增第 2 个爬虫只新建 1 个配置文件 `recipes/quotes.json`，已有代码文件改动 0，crawler 工具 / core / `recipes/books.json` 均未触碰。** 全量 45/45，`npm run check && npm run build` 全绿。
+
+2026-11-23 preset：新增 `app/presets/{types,default,index}.ts`，default = websearch + crawler；runtime 改为按 preset 工具工厂注册，`--preset` 默认 default。只取官方 DSH「一份配置决定挂哪些能力」思想，不引入 Cordis/YAML/skills/persona；`persona`/`prompt` 仅预留未消费。实测 preset 下 load_fixture 读取 7042 字节 fixture、websearch 返回 hackernews 2 条；测试 48/48。

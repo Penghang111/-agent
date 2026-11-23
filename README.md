@@ -31,6 +31,7 @@ agent-harness/
 │   │   ├── trace.ts            # JSONL trace（.dsh/traces）
 │   │   ├── llm-observe.ts      # 流式观察装饰器
 │   │   ├── tui/                # 四区终端 UI（state/view/theme/editor）
+│   │   ├── presets/            # 能力 preset（default = websearch + crawler）
 │   │   └── README.md           # app 层职责与依赖方向
 │   ├── plugins/
 │   │   ├── attachment/         # 内存附件
@@ -121,7 +122,7 @@ npm run chat:live
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 45 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 48 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -201,6 +202,10 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/app/tui/view.ts` | 四区渲染：状态栏 / 会话区 / 输入区 / 快捷键行；固定符号与颜色。 |
 | `src/app/tui/theme.ts` | 8 个语义色 token、ANSI、`stripAnsi`、`NO_COLOR` / `TERM` 降级。 |
 | `src/app/tui/editor.ts` | raw mode 多行输入、Shift+Enter、上下历史、Ctrl+C / Ctrl+D / Esc。 |
+| `src/app/presets/types.ts` | `Preset` / `ToolPluginFactory`；`persona`/`prompt` 预留未消费。 |
+| `src/app/presets/default.ts` | default preset：websearch + crawler 工具工厂。 |
+| `src/app/presets/index.ts` | `getPreset(id)` / `listPresets()`；默认 default。 |
+| `src/app/presets/README.md` | preset 概念、与 DSH/Cordis 的边界、新增 preset 步骤。 |
 | `src/app/config.ts` | `parseArgs()` 纯解析 + provider 白名单 / 缺 key / `--config` 校验。 |
 | `src/app/runtime.ts` | `createRuntime()`：Agent/Session/tools/LLM 装配，暴露 `cancel` / `whenIdle` / `lastError`。 |
 | `src/app/prompt.ts` | `runOnce()`：单次执行，正文写 stdout，错误写 stderr。 |

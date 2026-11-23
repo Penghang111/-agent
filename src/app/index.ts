@@ -27,6 +27,7 @@ Arguments:
 Options:
   --provider <name>     Provider: scripted | echo | deepseek (default: scripted)
   --model <name>        Model name (default: <provider>-chat / DEEPSEEK_MODEL)
+  --preset <id>         Capability preset (default: default)
   --config <path>       Config file path (must exist)
   -h, --help            Show this help
 `

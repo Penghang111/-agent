@@ -1,0 +1,66 @@
+# app presets
+
+preset 是 **app 层的一份能力配置**：一个 id 决定当前 agent 挂哪些工具插件。
+它只取官方 DSH preset 的核心思想（“一份配置决定挂哪些能力”），不引入
+Cordis / `agent.cordis.yml` / `preset.yml` / `skills/` / persona 插件 / 四种内置 preset
+那一整套外壳。
+
+## 为什么不用 Cordis / YAML / skills / persona
+
+- 本项目是自研最小 core，`src/core/` 已冻结；preset 只需要在 app 层选择插件。
+- 不引入第三方依赖：preset 是纯 TS 模块，没有 Cordis、也没有 YAML 解析库。
+- skills / persona 是更大的能力体系，当前没有对应实现需求；`persona` / `prompt`
+  字段只作为未来扩展的**可选占位**，runtime 目前不读取。
+- 保持依赖方向：`app/presets` → `plugins` / `core` 公开接口；`core` 不反向依赖 app。
+
+## 当前 preset
+
+`default.ts` 复用现有插件工厂：
+
+```ts
+export const defaultPreset: Preset = {
+  id: 'default',
+  description: 'Websearch plus the general-purpose crawler tools.',
+  tools: [
+    () => createWebsearchPlugin(),
+    () => createCrawlerPlugin(),
+  ],
+}
+```
+
+runtime 通过 `getPreset(config.preset ?? 'default')` 取 preset，然后逐个调用工厂并
+`register(tools)`。因此 websearch + crawler 的行为、工具名与 TUI 工具调用展示都不变。
+
+CLI 可选参数：
+
+```bash
+dsh --preset default
+npm run prompt -- --preset default "你好"
+```
+
+## 新增一个 preset
+
+1. 在 `src/app/presets/` 新建文件，例如 `research.ts`：
+
+```ts
+import { createWebsearchPlugin } from '../../plugins/websearch'
+import type { Preset } from './types'
+
+export const researchPreset: Preset = {
+  id: 'research',
+  description: 'Websearch only.',
+  tools: [() => createWebsearchPlugin()],
+}
+```
+
+2. 在 `src/app/presets/index.ts` 的 `PRESETS` 数组里注册它。
+3. 使用 `--preset research` 即可；**不需要改 `runtime.ts`，不需要改 `core/`**。
+
+工具插件需要提供 `register(registry)`；websearch/crawler 已满足 `ToolPlugin` 接口。
+`tools` 是工厂列表，每个 runtime 会创建新实例，避免跨 runtime 共享后端状态。
+
+## 边界
+
+- 不实现 seed / fork / 多 provider 选择；这些不属于 preset 的当前验收范围。
+- 不实现 persona / prompt 段；字段预留但不消费。
+- preset 不改变 Agent/Session/turn/step 语义，只决定工具注册集合。
