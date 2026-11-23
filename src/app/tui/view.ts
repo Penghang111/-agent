@@ -217,17 +217,33 @@ function renderAssistant(
 }
 
 function renderTool(item: ToolItem, theme: Theme, width: number): string[] {
-  if (item.status === 'pending') {
-    const head = `  ${SYMBOLS.tool} ${item.name}(`
-    const available = Math.max(2, width - displayWidth(head) - 1)
-    const args = truncatePlain(item.arguments, available)
-    return [
-      theme.tokens.text(head) +
-        theme.tokens.code(args) +
-        theme.tokens.text(')'),
-    ]
+  const lines: string[] = []
+
+  // Keep the call line after a result arrives. state.ts updates the same item
+  // in place, so without this the pending `• name(args)` line is replaced by
+  // the result line instead of remaining in the transcript.
+  if (item.status === 'pending' || item.arguments.trim().length > 0) {
+    lines.push(renderToolCall(item, theme, width))
+  }
+  if (item.status !== 'pending') {
+    lines.push(renderToolResult(item, theme, width))
   }
 
+  return lines
+}
+
+function renderToolCall(item: ToolItem, theme: Theme, width: number): string {
+  const head = `  ${SYMBOLS.tool} ${item.name}(`
+  const available = Math.max(2, width - displayWidth(head) - 1)
+  const args = truncatePlain(formatToolArguments(item.arguments), available)
+  return (
+    theme.tokens.text(head) +
+    theme.tokens.code(args) +
+    theme.tokens.text(')')
+  )
+}
+
+function renderToolResult(item: ToolItem, theme: Theme, width: number): string {
   const symbol = item.status === 'success' ? SYMBOLS.success : SYMBOLS.error
   const color = item.status === 'success' ? theme.tokens.success : theme.tokens.error
   const label = 'tool/result'
@@ -237,12 +253,23 @@ function renderTool(item: ToolItem, theme: Theme, width: number): string[] {
   )
   const summaryColor =
     item.status === 'success' ? theme.tokens.muted : theme.tokens.error
-  return [
+  return (
     color(`  ${symbol} `) +
-      theme.tokens.text(label) +
-      theme.tokens.muted(' · ') +
-      summaryColor(summary),
-  ]
+    theme.tokens.text(label) +
+    theme.tokens.muted(' · ') +
+    summaryColor(summary)
+  )
+}
+
+/** Canonicalize model-supplied JSON; fall back to the raw string if invalid. */
+function formatToolArguments(raw: string): string {
+  const text = raw.trim()
+  if (text.length === 0) return '{}'
+  try {
+    return JSON.stringify(JSON.parse(text))
+  } catch {
+    return text
+  }
 }
 
 function renderError(text: string, theme: Theme, width: number): string[] {
@@ -287,13 +314,20 @@ function formatInline(line: string, theme: Theme): string {
     .map((part) => {
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         const inner = part.slice(2, -2)
+        if (!theme.enabled) return inner
+        // Some terminal fonts/emulators render bold CJK glyphs as blank cells
+        // (the regular face has the glyph, the bold face does not). Keep CJK
+        // emphasis at normal weight; only ASCII switches to the bold face.
+        if (/[^\x00-\x7f]/.test(inner)) return theme.tokens.text(inner)
         const colored = theme.tokens.text(inner)
-        return theme.enabled ? `\x1b[1m${colored}\x1b[22m` : colored
+        return `\x1b[1m${colored}\x1b[22m`
       }
       if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
         return theme.tokens.code(part)
       }
-      return theme.tokens.text(part)
+      // A bold span split by line wrapping leaves `**` at the edge; strip the
+      // orphan markers so they never appear as literal text.
+      return theme.tokens.text(part.replace(/\*\*/g, ''))
     })
     .join('')
 }
