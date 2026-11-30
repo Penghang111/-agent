@@ -12,6 +12,7 @@ import { errorMessage, throwIfAborted } from '../../utils'
 import {
   createDuckDuckGoBackend,
   createHackerNewsBackend,
+  createSo360Backend,
   createWebsearchPlugin,
 } from '../websearch'
 import { createWebfetchPlugin } from '../webfetch'
@@ -31,8 +32,9 @@ export const DEEP_SEARCH_DESCRIPTION =
   '`perResultChars` (default 3000, max 6000) and `maxTotalChars` (default ' +
   '15000, max 20000) control information volume and context usage. Per-URL ' +
   'fetch failures are listed in `warnings` and do not stop the remaining ' +
-  'results. Returns { query, results: [{ title, url, source?, text, truncated }], ' +
-  'warnings }.'
+  'results. If search repeatedly returns empty results, tell the user you could ' +
+  'not find anything; do not keep retrying different keywords. Returns ' +
+  '{ query, results: [{ title, url, source?, text, truncated }], warnings }.'
 
 export interface DeepSearchInput {
   readonly query: string
@@ -93,9 +95,14 @@ export function createDeepSearchTool(
   const websearch =
     options.websearch ??
     createWebsearchPlugin({
-      backends: [createHackerNewsBackend(), createDuckDuckGoBackend()],
+      backends: [
+        createSo360Backend(),
+        createHackerNewsBackend(),
+        createDuckDuckGoBackend(),
+      ],
     }).tool
-  const webfetch = options.webfetch ?? createWebfetchPlugin().tool
+  const webfetch =
+    options.webfetch ?? createWebfetchPlugin({ timeoutMs: 9000 }).tool
 
   return defineTool<DeepSearchInput, DeepSearchOutput>({
     name: DEEP_SEARCH_TOOL_NAME,
@@ -172,57 +179,82 @@ export function createDeepSearchTool(
       }
       throwIfAborted(ctx.signal)
 
-      const hits = parseSearchHits(searchOutput).slice(0, effectiveLimit)
+      const allHits = parseSearchHits(searchOutput).slice(0, effectiveLimit)
+      const fetchLimit = Math.min(
+        allHits.length,
+        Math.max(
+          1,
+          Math.ceil(effectiveMaxTotal / effectivePerResult),
+        ),
+      )
+      const hits = allHits.slice(0, fetchLimit)
       const results: DeepSearchResult[] = []
       const warnings: string[] = []
       let totalChars = 0
+      let stopped = false
 
-      for (const hit of hits) {
+      for (let offset = 0; offset < hits.length && !stopped; offset += 3) {
         throwIfAborted(ctx.signal)
         if (totalChars >= effectiveMaxTotal) break
-
-        let fetched: unknown
-        try {
-          fetched = await webfetch.execute(
-            { url: hit.url, maxChars: effectivePerResult },
-            ctx,
-          )
-        } catch (error) {
-          throwIfAborted(ctx.signal)
-          warnings.push(`${hit.url}: ${errorMessage(error)}`)
-          continue
-        }
+        const batch = hits.slice(offset, offset + 3)
+        const settled = await Promise.allSettled(
+          batch.map((hit) =>
+            webfetch.execute(
+              { url: hit.url, maxChars: effectivePerResult },
+              ctx,
+            ),
+          ),
+        )
         throwIfAborted(ctx.signal)
 
-        let page: { title?: string; text: string; truncated: boolean }
-        try {
-          page = parseWebfetchOutput(fetched)
-        } catch (error) {
-          warnings.push(`${hit.url}: ${errorMessage(error)}`)
-          continue
-        }
+        for (let index = 0; index < batch.length; index += 1) {
+          const hit = batch[index]
+          const outcome = settled[index]
+          if (hit === undefined || outcome === undefined) continue
+          if (totalChars >= effectiveMaxTotal) {
+            stopped = true
+            break
+          }
 
-        let text = page.text
-        let truncated = page.truncated
-        if (text.length > effectivePerResult) {
-          text = text.slice(0, effectivePerResult)
-          truncated = true
-        }
+          if (outcome.status === 'rejected') {
+            warnings.push(`${hit.url}: ${errorMessage(outcome.reason)}`)
+            continue
+          }
 
-        const remaining = effectiveMaxTotal - totalChars
-        if (text.length > remaining) {
-          text = text.slice(0, remaining)
-          truncated = true
-        }
+          let page: { title?: string; text: string; truncated: boolean }
+          try {
+            page = parseWebfetchOutput(outcome.value)
+          } catch (error) {
+            warnings.push(`${hit.url}: ${errorMessage(error)}`)
+            continue
+          }
 
-        results.push({
-          title: hit.title.length > 0 ? hit.title : (page.title ?? hit.url),
-          url: hit.url,
-          ...(hit.source === undefined ? {} : { source: hit.source }),
-          text,
-          truncated,
-        })
-        totalChars += text.length
+          let text = page.text
+          let truncated = page.truncated
+          if (text.length > effectivePerResult) {
+            text = text.slice(0, effectivePerResult)
+            truncated = true
+          }
+
+          const remaining = effectiveMaxTotal - totalChars
+          if (text.length > remaining) {
+            text = text.slice(0, remaining)
+            truncated = true
+          }
+
+          results.push({
+            title: hit.title.length > 0 ? hit.title : (page.title ?? hit.url),
+            url: hit.url,
+            ...(hit.source === undefined ? {} : { source: hit.source }),
+            text,
+            truncated,
+          })
+          totalChars += text.length
+          if (totalChars >= effectiveMaxTotal) {
+            stopped = true
+            break
+          }
+        }
       }
 
       return { query, results, warnings }

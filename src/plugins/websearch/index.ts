@@ -85,6 +85,12 @@ export {
   DUCKDUCKGO_BACKEND,
 } from './backends/duckduckgo'
 export type { DuckDuckGoBackendOptions } from './backends/duckduckgo'
+export {
+  createSo360Backend,
+  parseSo360SearchResponse,
+  SO360_BACKEND,
+} from './backends/so360'
+export type { So360BackendOptions } from './backends/so360'
 export { createAggregateBackend } from './backends/aggregate'
 export type {
   AggregateBackend,

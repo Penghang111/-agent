@@ -20,7 +20,7 @@ deep_search({ query, limit?, perResultChars?, maxTotalChars? })
 - 对每条 `hit.url` 调用 `webfetch({url, maxChars: perResultChars})`；
 - 按搜索结果顺序拼接；
 - `source` 来自 websearch 聚合 backend，便于溯源；
-- 单条 URL 失败写入 `warnings`（`url: 原因`）并继续；
+- 正文抓取按 3 路并发，结果仍按原 URL 顺序拼回；单条 URL 失败写入 `warnings`（`url: 原因`）并继续；
 - 达到 `maxTotalChars` 后停止抓后续，最后一条 `text` 截到剩余额度并置
   `truncated=true`；单条正文超过 `perResultChars` 也截断。
 
@@ -41,9 +41,9 @@ plugin.register(tools)
 
 ## 能力边界
 
-- 只做“搜索 + 打开结果页”，不做 LLM 摘要、向量记忆或跨话题上下文注入。
+- 只做“搜索 + 打开结果页”，不做 LLM 摘要、向量记忆或跨话题上下文注入；搜索连续为空时直接告知未找到，不反复换词重试。
 - 单次抓取结果数最多 5，正文总量最多 20000 字符，防止大对象灌入模型上下文。
-- 网络、超时、响应体上限、UA 与 `ctx.signal` 全部沿用 webfetch/fetch_page。
+- 网络、响应体上限、UA 与 `ctx.signal` 全部沿用 webfetch/fetch_page；默认单次抓取超时 9s。
 - 不绕过登录、反爬或付费墙；真实网页正文抓取受容器外网限制时未验证。
 
 ## 测试

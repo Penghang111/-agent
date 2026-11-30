@@ -7,7 +7,7 @@
  * request limit so multiple sources cannot flood the model context.
  */
 
-import { errorMessage } from '../../../utils'
+import { errorMessage, throwIfAborted } from '../../../utils'
 import type {
   SearchBackend,
   SearchContext,
@@ -28,7 +28,11 @@ export interface AggregateBackend extends SearchBackend {
 
 export interface AggregateBackendOptions {
   readonly name?: string
+  /** Per-backend timeout; default 9000ms. */
+  readonly backendTimeoutMs?: number
 }
+
+export const DEFAULT_BACKEND_TIMEOUT_MS = 9000
 
 /** Create an ordered, fault-tolerant aggregate of search backends. */
 export function createAggregateBackend(
@@ -41,6 +45,10 @@ export function createAggregateBackend(
 
   const name =
     options.name ?? backends.map((backend) => backend.name).join('+')
+  const backendTimeoutMs = positiveInteger(
+    options.backendTimeoutMs ?? DEFAULT_BACKEND_TIMEOUT_MS,
+    'backendTimeoutMs',
+  )
   let errors: AggregateBackendError[] = []
 
   return {
@@ -55,10 +63,17 @@ export function createAggregateBackend(
       const seen = new Set<string>()
 
       for (const backend of backends) {
+        if (merged.length >= request.limit) break
         let results: readonly SearchResult[]
         try {
-          results = await backend.search(request, context)
+          results = await searchWithTimeout(
+            backend,
+            request,
+            context,
+            backendTimeoutMs,
+          )
         } catch (error) {
+          throwIfAborted(context.signal)
           errors.push({
             backend: backend.name,
             message: errorMessage(error),
@@ -88,4 +103,70 @@ function normalizeUrlKey(value: string): string {
   } catch {
     return value.trim()
   }
+}
+
+function searchWithTimeout(
+  backend: SearchBackend,
+  request: SearchRequest,
+  context: SearchContext,
+  timeoutMs: number,
+): Promise<readonly SearchResult[]> {
+  return new Promise((resolve, reject) => {
+    if (context.signal.aborted) {
+      reject(abortReason(context.signal))
+      return
+    }
+
+    const controller = new AbortController()
+    let settled = false
+    let timer: NodeJS.Timeout | undefined
+
+    const cleanup = (): void => {
+      if (timer !== undefined) clearTimeout(timer)
+      context.signal.removeEventListener('abort', onAbort)
+    }
+    const resolveOnce = (value: readonly SearchResult[]): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(value)
+    }
+    const rejectOnce = (error: unknown): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+    const onAbort = (): void => {
+      const reason = abortReason(context.signal)
+      controller.abort(reason)
+      rejectOnce(reason)
+    }
+
+    timer = setTimeout(() => {
+      const error = new Error(
+        `search backend "${backend.name}" timed out after ${timeoutMs}ms`,
+      )
+      controller.abort(error)
+      rejectOnce(error)
+    }, timeoutMs)
+    context.signal.addEventListener('abort', onAbort, { once: true })
+
+    void backend
+      .search(request, { ...context, signal: controller.signal })
+      .then(resolveOnce, rejectOnce)
+  })
+}
+
+function abortReason(signal: AbortSignal): Error {
+  return signal.reason instanceof Error
+    ? signal.reason
+    : new Error('The operation was aborted')
+}
+
+function positiveInteger(value: unknown, name: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) {
+    throw new Error(`aggregate option "${name}" must be a positive integer`)
+  }
+  return Math.trunc(value)
 }

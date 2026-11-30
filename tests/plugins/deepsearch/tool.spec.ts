@@ -179,3 +179,57 @@ void test('deep_search stops when ctx.signal is already aborted', async () => {
   )
   assert.equal(called, false)
 })
+
+void test('deep_search fetches concurrently, preserves order and caps concurrency', async () => {
+  const hits: Hit[] = Array.from({ length: 5 }, (_, index) => ({
+    title: `hit ${index}`,
+    url: `https://example.com/${index}`,
+  }))
+  let active = 0
+  let maxActive = 0
+  const calls: string[] = []
+  const webfetch = defineTool<
+    { url: string; maxChars?: number },
+    unknown
+  >({
+    name: 'webfetch',
+    description: 'slow fake webfetch',
+    async execute(input) {
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      calls.push(input.url)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      active -= 1
+      return {
+        url: input.url,
+        title: 't',
+        text: 'x'.repeat(50),
+        truncated: false,
+      }
+    },
+  })
+  const tool = createDeepSearchTool({
+    websearch: fakeWebsearch(hits),
+    webfetch,
+    defaultLimit: 5,
+    defaultPerResultChars: 100,
+    defaultMaxTotalChars: 10000,
+  })
+
+  const started = Date.now()
+  const output = await runTool<DeepSearchOutput>(
+    tool,
+    { query: 'x' },
+    createTestContext(),
+  )
+  const elapsed = Date.now() - started
+
+  assert.deepEqual(
+    output.results.map((result) => result.url),
+    hits.map((hit) => hit.url),
+  )
+  assert.deepEqual(calls, hits.map((hit) => hit.url))
+  assert.ok(maxActive >= 2, `expected concurrency, saw ${maxActive}`)
+  assert.ok(maxActive <= 3, `concurrency exceeded 3: ${maxActive}`)
+  assert.ok(elapsed < 140, `expected faster than serial 5x30ms, got ${elapsed}ms`)
+})

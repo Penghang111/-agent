@@ -19,9 +19,11 @@ export const WEBSEARCH_DESCRIPTION =
   'Search public web sources when the answer depends on current or external ' +
   'information not present in the conversation, such as news, releases, ' +
   'documentation, community discussions, or fact-checking. The configured ' +
-  'backends are public keyword search sources (for example Hacker News and ' +
-  'DuckDuckGo). When multiple sources are configured, results are merged by ' +
-  'relevance and de-duplicated by URL. Pass only search keywords in `query`: ' +
+  'backends are public keyword search sources (for example 360 Search, ' +
+  'Hacker News and DuckDuckGo). When multiple sources are configured, results ' +
+  'are merged by relevance and de-duplicated by URL. If search repeatedly ' +
+  'returns empty results, tell the user you could not find anything; do not ' +
+  'keep retrying different keywords. Pass only search keywords in `query`: ' +
   'do not add a site name, do not use `site:` syntax, and do not write a full ' +
   'sentence. Correct: query: "TypeScript". Incorrect: query: ' +
   '"site:news.ycombinator.com TypeScript popular posts". `limit` is an ' +

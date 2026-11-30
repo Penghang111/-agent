@@ -9,6 +9,7 @@ import { createCrawlerPlugin } from '../../plugins/crawler'
 import {
   createDuckDuckGoBackend,
   createHackerNewsBackend,
+  createSo360Backend,
   createWebsearchPlugin,
 } from '../../plugins/websearch'
 import { createDeepSearchPlugin } from '../../plugins/deepsearch'
@@ -21,7 +22,11 @@ export const defaultPreset: Preset = {
   tools: [
     () =>
       createWebsearchPlugin({
-        backends: [createHackerNewsBackend(), createDuckDuckGoBackend()],
+        backends: [
+          createSo360Backend(),
+          createHackerNewsBackend(),
+          createDuckDuckGoBackend(),
+        ],
       }),
     () => createCrawlerPlugin(),
     () => createWebfetchPlugin(),

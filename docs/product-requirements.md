@@ -12,8 +12,8 @@
 | --- | --- | --- | --- | --- |
 | M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行（本轮未变）/ 上游 14,673 = 16.6%；src 总计 8,722 行（app 2,357 / plugins 2,534，其中 websearch 427、crawler 1,403） | 已达成 |
 | M-02 | 扩展成本 | 新增工具 / 爬虫需改几个文件 | 新增工具：1 个工具文件 + 1 处注册，agent-loop 0 改动；新增爬虫（books→quotes→countries）：仅 1 个 recipe 文件，**已有代码 0 改动** | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 83/83 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 83 个（基线 4 个，+79；本轮 picker +4） | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 86/86 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 86 个（基线 4 个，+82；本轮中文搜索 +3） | 已达成 |
 | M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-19 自检通过：三份文档与代码一致（含 crawler 工具 / recipe #1、#2 / 测试 / 目录树） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
@@ -48,6 +48,7 @@
 | M21 | TUI 多话题会话：`.sessions` 持久化 messages + core events，/new /list /switch /close /title | 已完成（2026-11-30；74/74；core/agent-loop/preset/工具 0 改动） |
 | M22 | deep_search：websearch → 逐条 webfetch 正文，带双层字符上限与单条容错 | 已完成（2026-11-30；79/79；websearch/webfetch/crawler/core 0 改动） |
 | M23 | TUI 会话选择器：Tab 弹出、↑↓/Enter/Esc/N/1-9，历史完整恢复 | 已完成（2026-11-30；83/83；core/agent-loop/preset/default/session.ts 0 改动） |
+| M24 | 中文搜索：360 backend + 聚合 9s 超时/够数即停 + deep_search 3 路并发 | 已完成（2026-11-30；86/86；真实查询「周生彬 岭南师范学院」返回 5 条 so360 结果） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
@@ -83,6 +84,7 @@
 | R16 | ops 执行面 | shell 白名单里的 `node` 与 `npm test` 仍可执行任意 JS/测试代码；路径/元字符限制不等于沙箱 | ops 不挂 default preset，仅在显式 `--preset ops` 使用；file 工具锁定项目根并拒绝敏感名；执行结果需人工复核 |
 | R17 | 本地会话数据 | `.sessions/*.json` 明文保存对话、工具结果和 core 事件；本机可读，无加密/云同步 | `.sessions/` 已 gitignore；不提交会话文件；只存本机，用户自行控制目录权限 |
 | R18 | 真实网页正文 | deep_search 的网页正文抓取受容器外网限制，本轮只用 fake websearch/webfetch 的 fixture 验证组合逻辑，未验证真实站点正文 | 离线测试覆盖组合、容错、双层截断与 abort；真实网络可达时用实际 URL 补验，不编造输出 |
+| R19 | 搜索端点可用性 | 实测：360 `www.so.com` 可用并返回中文目标；Bing 可达但只返回泛“周”结果；百度/搜狗返回安全验证页；DDG 三个域名超时；HN 无中文 | 默认 backend 顺序 `so360 → HN → DDG`，聚合每 backend 9s 超时且够 limit 即停；空结果直接告知用户，不反复换词 |
 
 2026-11-12 自检发现并修正：README 目录树漏列 `docs/` 与根目录文档；AGENTS 第 10 节对 `agent.md` 的描述已过期；session README 仍使用 `surface` 旧术语。
 2026-11-16 新增交互式 CLI 后，同步 AGENTS.md / README.md / agent.md 与台账，测试数更新为 9。
@@ -119,3 +121,5 @@
 2026-11-30 deep_search：新增 `plugins/deepsearch/{tool,index,README}`，直接复用 websearch/webfetch ToolDefinition（不复制 HTTP/正文提取）；limit 默认 3/上限 5、perResultChars 3000/6000、maxTotalChars 15000/20000；单 URL 失败入 warnings，总量达上限截断最后一条并停止。default preset 仅 +1 import/+1 工厂项；websearch/webfetch/crawler/core/agent-loop 0 改动。5 个 fake 离线测试通过，全量 79/79；真实网页正文未验证（R18）。
 
 2026-11-30 TUI 会话选择器：Tab（原未占用）打开 picker，↑↓ 移动不越界，Enter 切换并恢复完整历史（messages + core events），Esc 取消并恢复输入草稿，N 新建，1-9 直选；/list /switch 保留为兜底。view 在会话区渲染“历史会话”列表（标题 · 条数 · 时间、› 高亮、底部键位提示），不改变四区骨架、噜噜、tool trace/scrollback。新增 4 个 picker 测试，全量 83/83；session.ts 存储逻辑未改。
+
+2026-11-30 中文搜索修复：实测端点后新增 `websearch/backends/so360.ts`（真实 URL 取自 `data-mdurl`，纯正则解析），默认/ deep_search backend 顺序改为 `so360 → hackernews → duckduckgo`；聚合层每 backend 9s 超时、达到 limit 即停止调用后续源；deep_search 改为 3 路并发抓正文、保持 URL 顺序与双层截断，默认单次抓取 9s；websearch/deep_search description 增加“连续空结果直接告知，不反复换词”。新增 360 fixture/解析测试、聚合超时测试、并发测试，全量 86/86。真实查询实测：`npm run prompt -- --provider deepseek` 5.6s 返回 5 条目标结果；default websearch 535ms（source 全为 so360）；deep_search 1082ms 抓到 3 篇正文、无 warnings。

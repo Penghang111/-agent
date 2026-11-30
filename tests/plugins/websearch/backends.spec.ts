@@ -29,6 +29,7 @@ import {
   createWebsearchPlugin,
   parseDuckDuckGoSearchResponse,
   parseHackerNewsSearchResponse,
+  parseSo360SearchResponse,
 } from '../../../src/plugins/websearch'
 import type {
   SearchBackend,
@@ -39,6 +40,10 @@ const FIXTURE_PATH = join(__dirname, '../../../fixtures/websearch/sample.json')
 const DDG_FIXTURE_PATH = join(
   __dirname,
   '../../../fixtures/websearch/duckduckgo-sample.html',
+)
+const SO360_FIXTURE_PATH = join(
+  __dirname,
+  '../../../fixtures/websearch/so360-sample.html',
 )
 
 function result(url: string, title = url): SearchResult {
@@ -309,4 +314,55 @@ void test('aggregate backend keeps working when one backend throws', async () =>
   assert.deepEqual(aggregate.lastErrors(), [
     { backend: 'bad', message: 'source down' },
   ])
+})
+
+void test('360 Search parser extracts real URLs and target snippets', () => {
+  const results = parseSo360SearchResponse(
+    readFileSync(SO360_FIXTURE_PATH, 'utf8'),
+  )
+
+  assert.equal(results.length, 5)
+  assert.equal(
+    results[0]?.url,
+    'https://d.lingnan.edu.cn/jwc/info/3055/10616.htm',
+  )
+  assert.match(results[0]?.title ?? '', /专业负责人/)
+  assert.match(results[0]?.snippet ?? '', /周生彬/)
+  assert.match(results[1]?.title ?? '', /岭南师范学院/)
+  assert.equal(
+    results.some((entry) => entry.url.includes('so.com/link')),
+    false,
+    'redirect wrapper must not leak into result URLs',
+  )
+})
+
+void test('aggregate stops a timed-out backend and keeps the fast one', async () => {
+  const slow: SearchBackend = {
+    name: 'slow',
+    async search() {
+      return new Promise<readonly SearchResult[]>((resolve) => {
+        setTimeout(() => resolve([result('https://slow.example/x')]), 100)
+      })
+    },
+  }
+  const fast: SearchBackend = {
+    name: 'fast',
+    async search() {
+      return [result('https://fast.example/y')]
+    },
+  }
+  const aggregate = createAggregateBackend([slow, fast], {
+    backendTimeoutMs: 10,
+  })
+  const started = Date.now()
+  const results = await aggregate.search(
+    { query: 'x', limit: 5 },
+    { signal: new AbortController().signal },
+  )
+  const elapsed = Date.now() - started
+
+  assert.equal(results.length, 1)
+  assert.equal(results[0]?.source, 'fast')
+  assert.match(aggregate.lastErrors()[0]?.message ?? '', /timed out after 10ms/)
+  assert.ok(elapsed < 80, `timed-out backend should not block: ${elapsed}ms`)
 })
