@@ -3,8 +3,9 @@ dist/
 coverage/
 *.log
 
-# App traces.
+# App traces and local topic sessions.
 .dsh/
+.sessions/
 
 # Local secrets; commit .env.example instead.
 .env

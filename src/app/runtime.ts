@@ -21,6 +21,7 @@ import type {
   LlmRuntime,
   ScriptedTurnFactory,
   Session,
+  SessionEvent,
   ToolRegistry,
 } from '../index'
 import { createDeepSeekAdapter } from '../plugins/providers/deepseek'
@@ -51,6 +52,8 @@ export interface RuntimeHooks {
   readonly onDelta?: (delta: string) => void
   readonly llm?: LlmRuntime
   readonly trace?: Trace
+  /** Durable events used to rebuild a topic's model context on switch/restart. */
+  readonly seed?: readonly SessionEvent[]
 }
 
 export interface AppRuntime extends ChatHarness {
@@ -147,6 +150,7 @@ export function createRuntime(
   const session = createSessionStore().create({
     title: config.mode === 'prompt' ? 'prompt run' : 'interactive chat',
     cwd: process.cwd(),
+    ...(hooks.seed === undefined ? {} : { seed: hooks.seed }),
   })
   const agent = createAgent({
     name: 'CLI Agent',

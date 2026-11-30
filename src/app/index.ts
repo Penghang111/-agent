@@ -68,7 +68,13 @@ export async function main(argv: readonly string[] = process.argv.slice(2)): Pro
     }
 
     const runtime = createRuntime(config, { trace })
-    await startTui(runtime)
+    await startTui(runtime, {
+      createRuntime: (seed) =>
+        createRuntime(config, {
+          trace,
+          ...(seed === undefined ? {} : { seed }),
+        }),
+    })
     trace.write('app/end', {
       status: process.exitCode === 130 ? 'cancelled' : 'ok',
       code: process.exitCode ?? 0,

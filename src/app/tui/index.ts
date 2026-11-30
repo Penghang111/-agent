@@ -8,9 +8,11 @@
 
 import { basename } from 'node:path'
 import { createInterface } from 'node:readline/promises'
+import type { SessionEvent } from '../../core/session/types'
 import type { AppRuntime } from '../runtime'
 import { TuiEditor } from './editor'
 import {
+  addNotice,
   applyDelta,
   applySessionEvent,
   createInitialState,
@@ -20,9 +22,12 @@ import {
   scrollToBottom,
   scrollToTop,
   setBusy,
+  setTopicTitle,
   syncScroll,
 } from './state'
 import type { TuiState } from './state'
+import { SessionManager } from './session'
+import type { ChatSession } from './session'
 import { createTheme, stripAnsi } from './theme'
 import type { ThemeEnv } from './theme'
 import { renderFrame, renderTranscript, wrapText } from './view'
@@ -32,19 +37,27 @@ export interface TuiOptions {
   readonly input?: NodeJS.ReadStream
   readonly output?: NodeJS.WriteStream
   readonly env?: ThemeEnv
+  /** Rebuild a runtime from stored core events for topic switching/restart. */
+  readonly createRuntime?: (seed?: readonly SessionEvent[]) => AppRuntime
+  /** Session storage root; default is /root/agent-harness/.sessions. */
+  readonly sessionsDir?: string
 }
 
 /** Start the interactive TUI. Resolves after a clean Ctrl+D / /exit / Ctrl+C. */
 export async function startTui(
-  runtime: AppRuntime,
+  initialRuntime: AppRuntime,
   options: TuiOptions = {},
 ): Promise<void> {
   const input = options.input ?? process.stdin
   const output = options.output ?? process.stdout
 
   if (input.isTTY !== true || output.isTTY !== true) {
-    return startPlain(runtime, input, output)
+    return startPlain(initialRuntime, input, output)
   }
+  let runtime = initialRuntime
+  const sessions = new SessionManager({
+    ...(options.sessionsDir === undefined ? {} : { rootDir: options.sessionsDir }),
+  })
 
   const theme = createTheme(options.env ?? process.env)
   const traceSuffix = traceSuffixFromPath(runtime.tracePath)
@@ -140,6 +153,230 @@ export async function startTui(
     editor.setBusy(false)
   }
 
+  const persistCurrent = (): void => {
+    const current = sessions.current
+    if (current === undefined) return
+    try {
+      const saved = sessions.updateCurrent({
+        messages: state.items.filter((item) => item.kind !== 'notice'),
+        events: runtime.session.events,
+      })
+      if (saved.title !== state.topicTitle) {
+        state = setTopicTitle(state, saved.title)
+      }
+    } catch (error) {
+      state = addNotice(state, `保存话题失败：${errorMessage(error)}`)
+    }
+  }
+
+  const hydrateState = (
+    target: AppRuntime,
+    stored: ChatSession | undefined,
+  ): TuiState => {
+    const meta = {
+      provider: target.provider,
+      model: target.model,
+      traceSuffix,
+      ...(stored === undefined ? {} : { topicTitle: stored.title }),
+    }
+    let next = createInitialState(meta)
+    if (stored?.events !== undefined && stored.events.length > 0) {
+      try {
+        for (const event of stored.events) {
+          next = applySessionEvent(next, event)
+        }
+      } catch {
+        next = createInitialState(meta)
+      }
+    }
+    if (next.items.length === 0 && (stored?.messages.length ?? 0) > 0) {
+      next = { ...next, items: stored?.messages ?? [] }
+    }
+    return {
+      ...next,
+      busy: false,
+      streaming: false,
+      streamingText: '',
+    }
+  }
+
+  const subscribeRuntime = (next: AppRuntime): void => {
+    offSession?.()
+    offDelta?.()
+    runtime = next
+    offSession = runtime.session.onEvent((event) => {
+      if (shuttingDown) return
+      state = applySessionEvent(state, event)
+      if (event.type === 'turn/end') {
+        unlockEditor()
+        persistCurrent()
+      }
+      render()
+    })
+    offDelta = runtime.onDelta((delta) => {
+      if (shuttingDown) return
+      state = applyDelta(state, delta)
+      render()
+    })
+  }
+
+  const applyTopic = (stored: ChatSession | undefined): void => {
+    let nextRuntime = runtime
+    let warning: string | undefined
+    if (options.createRuntime !== undefined) {
+      try {
+        nextRuntime = options.createRuntime(
+          stored?.events !== undefined && stored.events.length > 0
+            ? stored.events
+            : undefined,
+        )
+      } catch (error) {
+        warning = `载入话题失败：${errorMessage(error)}`
+      }
+    }
+    runtime = nextRuntime
+    state = hydrateState(nextRuntime, stored)
+    scroll = createScrollState()
+    transcriptCache = undefined
+    transcriptCacheWidth = -1
+    transcriptCacheState = undefined
+    subscribeRuntime(nextRuntime)
+    if (warning !== undefined) state = addNotice(state, warning)
+    render()
+  }
+
+  const showNotice = (text: string): void => {
+    state = addNotice(state, text)
+    render()
+  }
+
+  const formatTime = (value: number): string =>
+    new Date(value).toISOString().replace('T', ' ').slice(0, 19)
+
+  const newTopic = (): void => {
+    persistCurrent()
+    try {
+      const created = sessions.create()
+      applyTopic(created)
+    } catch (error) {
+      showNotice(`新建话题失败：${errorMessage(error)}`)
+    }
+  }
+
+  const closeTopic = (): void => {
+    persistCurrent()
+    try {
+      sessions.close()
+      const nextRuntime =
+        options.createRuntime === undefined ? runtime : options.createRuntime()
+      runtime = nextRuntime
+      state = createInitialState({
+        provider: nextRuntime.provider,
+        model: nextRuntime.model,
+        traceSuffix,
+        topicTitle: '未命名',
+      })
+      scroll = createScrollState()
+      transcriptCache = undefined
+      transcriptCacheState = undefined
+      subscribeRuntime(nextRuntime)
+      render()
+    } catch (error) {
+      showNotice(`关闭话题失败：${errorMessage(error)}`)
+    }
+  }
+
+  const switchTopic = (id: string): void => {
+    if (id.length === 0) {
+      showNotice('用法：/switch <id>')
+      return
+    }
+    persistCurrent()
+    try {
+      const stored = sessions.switch(id)
+      applyTopic(stored)
+    } catch (error) {
+      showNotice(`切换话题失败：${errorMessage(error)}`)
+    }
+  }
+
+  const listTopics = (): void => {
+    const metas = sessions.list()
+    const errors = sessions.lastErrors()
+    const lines =
+      metas.length === 0
+        ? ['暂无话题']
+        : metas.map(
+            (meta) =>
+              `${meta.id} · ${meta.title} · ${meta.messageCount} 条 · ${formatTime(meta.updatedAt)}`,
+          )
+    if (errors.length > 0) {
+      lines.push(`读取失败：${errors.join('；')}`)
+    }
+    showNotice(lines.join('\n'))
+  }
+
+  const setCurrentTitle = (text: string): void => {
+    const title = text.trim()
+    if (title.length === 0) {
+      showNotice('用法：/title <文字>')
+      return
+    }
+    if (sessions.current === undefined) {
+      showNotice('当前没有话题')
+      return
+    }
+    try {
+      const updated = sessions.updateCurrent({ title })
+      state = setTopicTitle(state, updated.title)
+      showNotice(`标题已更新：${updated.title}`)
+    } catch (error) {
+      showNotice(`修改标题失败：${errorMessage(error)}`)
+    }
+  }
+
+  const ensureTopicForInput = (text: string): boolean => {
+    try {
+      if (sessions.current === undefined) {
+        const created = sessions.create()
+        state = setTopicTitle(state, created.title)
+      }
+      const updated = sessions.setTitleFromInput(text)
+      if (updated !== undefined) {
+        state = setTopicTitle(state, updated.title)
+      }
+      return true
+    } catch (error) {
+      showNotice(`创建话题失败：${errorMessage(error)}`)
+      return false
+    }
+  }
+
+  const boot = (): void => {
+    const metas = sessions.list()
+    const errors = sessions.lastErrors()
+    let stored: ChatSession | undefined
+    let warning: string | undefined
+    if (metas[0] !== undefined) {
+      try {
+        stored = sessions.load(metas[0].id)
+      } catch (error) {
+        warning = `载入最近话题失败：${errorMessage(error)}`
+      }
+    }
+    if (stored === undefined) {
+      try {
+        stored = sessions.create()
+      } catch (error) {
+        warning = `创建话题失败：${errorMessage(error)}`
+      }
+    }
+    applyTopic(stored)
+    if (errors.length > 0) state = addNotice(state, `读取话题失败：${errors.join('；')}`)
+    if (warning !== undefined) state = addNotice(state, warning)
+    render()
+  }
+
   const shutdown = (code: number, cancel: boolean): void => {
     if (shuttingDown) return
     shuttingDown = true
@@ -147,11 +384,13 @@ export async function startTui(
     editor.setBusy(true)
     editor.stop()
     output.off('resize', onResize)
+    persistCurrent()
     offSession?.()
     offDelta?.()
     if (cancel) runtime.cancel('user interrupt')
 
     void runtime.whenIdle().finally(() => {
+      persistCurrent()
       screen.finish()
       process.exitCode = code
       resolveDone?.()
@@ -165,10 +404,40 @@ export async function startTui(
 
   const submit = (text: string): void => {
     if (shuttingDown) return
-    if (text.trim() === '/exit') {
+    const command = text.trim()
+    if (command === '/exit') {
       shutdown(0, false)
       return
     }
+    if (command === '/new') {
+      newTopic()
+      return
+    }
+    if (command === '/list') {
+      listTopics()
+      return
+    }
+    if (command === '/close') {
+      closeTopic()
+      return
+    }
+    if (command === '/switch') {
+      showNotice('用法：/switch <id>')
+      return
+    }
+    if (command.startsWith('/switch ')) {
+      switchTopic(command.slice('/switch '.length).trim())
+      return
+    }
+    if (command === '/title') {
+      showNotice('用法：/title <文字>')
+      return
+    }
+    if (command.startsWith('/title ')) {
+      setCurrentTitle(command.slice('/title '.length))
+      return
+    }
+    if (!ensureTopicForInput(text)) return
 
     editorBusy = true
     editor.setBusy(true)
@@ -218,21 +487,8 @@ export async function startTui(
     return startPlain(runtime, input, output)
   }
 
-  offSession = runtime.session.onEvent((event) => {
-    if (shuttingDown) return
-    state = applySessionEvent(state, event)
-    if (event.type === 'turn/end') unlockEditor()
-    render()
-  })
-
-  offDelta = runtime.onDelta((delta) => {
-    if (shuttingDown) return
-    state = applyDelta(state, delta)
-    render()
-  })
-
   output.on('resize', onResize)
-  render()
+  boot()
 
   await done
 }

@@ -110,11 +110,14 @@ const SHORTCUTS =
 
 export function renderStatusBar(state: TuiState, theme: Theme, width: number): string {
   const trace = state.traceSuffix.length > 0 ? state.traceSuffix : '-'
+  const messageCount = state.items.filter((item) => item.kind !== 'notice').length
   const line =
     theme.tokens.accent('agent-harness') +
     theme.tokens.muted(' · ') +
     theme.tokens.text(`${state.provider}/${state.model}`) +
     theme.tokens.muted(' · ') +
+    theme.tokens.text(`话题 ${state.topicTitle}`) +
+    theme.tokens.muted(` · ${messageCount} 条 · `) +
     theme.tokens.text(`turn ${state.turn}`) +
     theme.tokens.muted(` · trace ${trace}`)
   return contentLine(line, theme, width)
@@ -334,6 +337,11 @@ function renderItem(item: TranscriptItem, theme: Theme, width: number): string[]
 
     case 'error':
       return renderError(item.text, theme, width)
+
+    case 'notice':
+      return wrapText(item.text, Math.max(1, width - 2)).map(
+        (line) => '  ' + theme.tokens.muted(line),
+      )
   }
 }
 

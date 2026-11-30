@@ -39,18 +39,32 @@ export interface ErrorItem {
   readonly text: string
 }
 
-export type TranscriptItem = UserItem | AssistantItem | ToolItem | ErrorItem
+/** Local command feedback; never persisted into a topic file. */
+export interface NoticeItem {
+  readonly kind: 'notice'
+  readonly id: string
+  readonly text: string
+}
+
+export type TranscriptItem =
+  | UserItem
+  | AssistantItem
+  | ToolItem
+  | ErrorItem
+  | NoticeItem
 
 export interface TuiMeta {
   readonly provider: string
   readonly model: string
   readonly traceSuffix: string
+  readonly topicTitle?: string
 }
 
 export interface TuiState {
   readonly provider: string
   readonly model: string
   readonly traceSuffix: string
+  readonly topicTitle: string
   readonly turn: number
   readonly step: number
   readonly steps: number
@@ -69,6 +83,7 @@ export function createInitialState(meta: TuiMeta): TuiState {
     provider: meta.provider,
     model: meta.model,
     traceSuffix: meta.traceSuffix,
+    topicTitle: meta.topicTitle ?? '未命名',
     turn: 0,
     step: 0,
     steps: 0,
@@ -223,6 +238,20 @@ export function markError(state: TuiState, message: string): TuiState {
 /** Set the busy flag (e.g. immediately after submit, before turn/start). */
 export function setBusy(state: TuiState, busy: boolean): TuiState {
   return { ...state, busy }
+}
+
+/** Append local slash-command feedback (not persisted). */
+export function addNotice(state: TuiState, text: string): TuiState {
+  return push(state, {
+    kind: 'notice',
+    id: `notice-${Date.now()}-${state.items.length}`,
+    text,
+  })
+}
+
+/** Set the status-bar topic title. */
+export function setTopicTitle(state: TuiState, title: string): TuiState {
+  return { ...state, topicTitle: title }
 }
 
 function push(state: TuiState, item: TranscriptItem): TuiState {

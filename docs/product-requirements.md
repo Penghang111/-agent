@@ -12,8 +12,8 @@
 | --- | --- | --- | --- | --- |
 | M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行（本轮未变）/ 上游 14,673 = 16.6%；src 总计 8,722 行（app 2,357 / plugins 2,534，其中 websearch 427、crawler 1,403） | 已达成 |
 | M-02 | 扩展成本 | 新增工具 / 爬虫需改几个文件 | 新增工具：1 个工具文件 + 1 处注册，agent-loop 0 改动；新增爬虫（books→quotes→countries）：仅 1 个 recipe 文件，**已有代码 0 改动** | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 69/69 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 69 个（基线 4 个，+65；本轮 shell/file/ops +8） | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 74/74 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 74 个（基线 4 个，+70；本轮 session +5） | 已达成 |
 | M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-19 自检通过：三份文档与代码一致（含 crawler 工具 / recipe #1、#2 / 测试 / 目录树） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
@@ -45,6 +45,7 @@
 | M18 | 独立 webfetch 工具：websearch URL → 正文提取，default preset 注册 | 已完成（2026-11-30；58/58；core/agent-loop/crawler/websearch 源码 0 改动） |
 | M19 | websearch 多 backend：DuckDuckGo HTML + 融合去重/容错 | 已完成（2026-11-30；61/61；core/agent-loop/webfetch/crawler 源码 0 改动） |
 | M20 | ops preset：shell（只读白名单）+ read_file/write_file（路径/敏感名/扩展名/上限） | 已完成（2026-11-30；69/69；default preset 未改，core/agent-loop 0 改动） |
+| M21 | TUI 多话题会话：`.sessions` 持久化 messages + core events，/new /list /switch /close /title | 已完成（2026-11-30；74/74；core/agent-loop/preset/工具 0 改动） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
@@ -78,6 +79,7 @@
 | R14 | 目标站可达性 | `www.scrapethissite.com` 的 robots.txt 请求超时，`fetch_page` 连续 3 次 `fetch failed`；同环境 curl 可完整抓取 250 条页面 | 本轮用完整真实 HTML 存 fixture 验证选择器；真实 `fetch_page → CSV` 一致性未取得，后续网络可达时补验，不编造在线结果 |
 | R15 | 搜索源可达性 | DuckDuckGo HTML 端点（html/lite/www）在当前网络均超时；DDG fixture 为按已知结构构造的样本，不是真实录制 | 后端仍注册并容错：一个源失败时 aggregate 继续使用 HN 结果；真实 DDG 链路未验证，网络可达后补验 |
 | R16 | ops 执行面 | shell 白名单里的 `node` 与 `npm test` 仍可执行任意 JS/测试代码；路径/元字符限制不等于沙箱 | ops 不挂 default preset，仅在显式 `--preset ops` 使用；file 工具锁定项目根并拒绝敏感名；执行结果需人工复核 |
+| R17 | 本地会话数据 | `.sessions/*.json` 明文保存对话、工具结果和 core 事件；本机可读，无加密/云同步 | `.sessions/` 已 gitignore；不提交会话文件；只存本机，用户自行控制目录权限 |
 
 2026-11-12 自检发现并修正：README 目录树漏列 `docs/` 与根目录文档；AGENTS 第 10 节对 `agent.md` 的描述已过期；session README 仍使用 `surface` 旧术语。
 2026-11-16 新增交互式 CLI 后，同步 AGENTS.md / README.md / agent.md 与台账，测试数更新为 9。
@@ -108,3 +110,5 @@
 2026-11-30 websearch 多 backend：新增 `backends/duckduckgo.ts`（uddg 中转 URL 解码、纯正则解析）与 `backends/aggregate.ts`（顺序调用、URL 去重、source 标注、单后端失败容错、总数受 limit 限制）；`createWebsearchPlugin` 支持 `backends` 列表并保留单 `backend`，default preset 配 `[hackernews, duckduckgo]`；工具参数仍只有 query/limit，description 补“多来源按相关度合并、按 URL 去重”。DDG 端点不可达，新增 fixture 为已知结构构造、真实网络未验证；新增 3 个离线测试，全量 61/61。
 
 2026-11-30 shell/file/ops：新增 `plugins/shell`（execFile、shell:false、固定 cwd、git/npm/文件查看白名单、拒绝清单/元字符/绝对路径/..、8000 截断、10s 超时、ctx.signal）与 `plugins/file`（read_file/write_file，项目根锁定、扩展名白名单、敏感名拒绝、200KB/8000/20000 上限、父目录需存在）；新增 `app/presets/ops.ts` 并注册到 PRESETS，ops = shell + read_file + write_file；default preset 未改。新增 8 个离线测试，全量 69/69；core/agent-loop 0 改动。
+
+2026-11-30 TUI 多话题：新增 `app/tui/session.ts`，`.sessions/<id>.json` 原子持久化 UI messages 与 core Session events；启动载入最近话题，支持 `/new` `/list` `/switch <id>` `/close` `/title <文字>`，状态栏显示 `话题 <title> · N 条`。切换时用 events seed 新 runtime，旧话题模型上下文可恢复；default preset/tool/core/agent-loop 0 改动。实测两话题落盘、重启自动载入、切回后 scripted 上下文从 1 条变 2 条；新增 5 个 session 测试，全量 74/74。
