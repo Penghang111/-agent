@@ -13,6 +13,7 @@ import {
   createDuckDuckGoBackend,
   createHackerNewsBackend,
   createSo360Backend,
+  createTavilyBackend,
   createWebsearchPlugin,
 } from '../websearch'
 import { createWebfetchPlugin } from '../webfetch'
@@ -32,8 +33,10 @@ export const DEEP_SEARCH_DESCRIPTION =
   '`perResultChars` (default 3000, max 6000) and `maxTotalChars` (default ' +
   '15000, max 20000) control information volume and context usage. Per-URL ' +
   'fetch failures are listed in `warnings` and do not stop the remaining ' +
-  'results. If search repeatedly returns empty results, tell the user you could ' +
-  'not find anything; do not keep retrying different keywords. Returns ' +
+  'results. Tavily results already carry pre-extracted content and are used ' +
+  'directly; other sources are opened with webfetch. If search repeatedly ' +
+  'returns empty results, tell the user you could not find anything; do not ' +
+  'keep retrying different keywords. Returns ' +
   '{ query, results: [{ title, url, source?, text, truncated }], warnings }.'
 
 export interface DeepSearchInput {
@@ -70,6 +73,7 @@ export interface DeepSearchToolOptions {
 interface SearchHit {
   readonly title: string
   readonly url: string
+  readonly snippet: string
   readonly source?: string
 }
 
@@ -96,6 +100,7 @@ export function createDeepSearchTool(
     options.websearch ??
     createWebsearchPlugin({
       backends: [
+        createTavilyBackend(),
         createSo360Backend(),
         createHackerNewsBackend(),
         createDuckDuckGoBackend(),
@@ -198,12 +203,20 @@ export function createDeepSearchTool(
         if (totalChars >= effectiveMaxTotal) break
         const batch = hits.slice(offset, offset + 3)
         const settled = await Promise.allSettled(
-          batch.map((hit) =>
-            webfetch.execute(
+          batch.map(async (hit) => {
+            if (hit.source === 'tavily' || hit.source === 'tavily-answer') {
+              return {
+                title: hit.title,
+                text: hit.snippet,
+                truncated: false,
+              }
+            }
+            const fetched = await webfetch.execute(
               { url: hit.url, maxChars: effectivePerResult },
               ctx,
-            ),
-          ),
+            )
+            return parseWebfetchOutput(fetched)
+          }),
         )
         throwIfAborted(ctx.signal)
 
@@ -221,13 +234,8 @@ export function createDeepSearchTool(
             continue
           }
 
-          let page: { title?: string; text: string; truncated: boolean }
-          try {
-            page = parseWebfetchOutput(outcome.value)
-          } catch (error) {
-            warnings.push(`${hit.url}: ${errorMessage(error)}`)
-            continue
-          }
+          const page: { title?: string; text: string; truncated: boolean } =
+            outcome.value
 
           let text = page.text
           let truncated = page.truncated
@@ -286,10 +294,12 @@ function parseSearchHits(value: unknown): SearchHit[] {
     if (!isRecord(item)) continue
     const title = typeof item['title'] === 'string' ? item['title'] : ''
     const url = typeof item['url'] === 'string' ? item['url'].trim() : ''
+    const snippet = typeof item['snippet'] === 'string' ? item['snippet'] : ''
     if (url.length === 0) continue
     hits.push({
       title,
       url,
+      snippet,
       ...(typeof item['source'] === 'string' ? { source: item['source'] } : {}),
     })
   }

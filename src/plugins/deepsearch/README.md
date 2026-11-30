@@ -20,6 +20,7 @@ deep_search({ query, limit?, perResultChars?, maxTotalChars? })
 - 对每条 `hit.url` 调用 `webfetch({url, maxChars: perResultChars})`；
 - 按搜索结果顺序拼接；
 - `source` 来自 websearch 聚合 backend，便于溯源；
+- Tavily 来源的 `snippet` 已是预提取正文，直接使用，不再 webfetch；360/HN 等来源仍 webfetch。
 - 正文抓取按 3 路并发，结果仍按原 URL 顺序拼回；单条 URL 失败写入 `warnings`（`url: 原因`）并继续；
 - 达到 `maxTotalChars` 后停止抓后续，最后一条 `text` 截到剩余额度并置
   `truncated=true`；单条正文超过 `perResultChars` 也截断。

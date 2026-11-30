@@ -26,10 +26,13 @@ import type {
 } from '../../../src/index'
 import {
   createAggregateBackend,
+  createTavilyBackend,
   createWebsearchPlugin,
   parseDuckDuckGoSearchResponse,
   parseHackerNewsSearchResponse,
   parseSo360SearchResponse,
+  parseTavilySearchResponse,
+  TAVILY_MAX_CONTENT_CHARS,
 } from '../../../src/plugins/websearch'
 import type {
   SearchBackend,
@@ -44,6 +47,10 @@ const DDG_FIXTURE_PATH = join(
 const SO360_FIXTURE_PATH = join(
   __dirname,
   '../../../fixtures/websearch/so360-sample.html',
+)
+const TAVILY_FIXTURE_PATH = join(
+  __dirname,
+  '../../../fixtures/websearch/tavily-sample.json',
 )
 
 function result(url: string, title = url): SearchResult {
@@ -365,4 +372,64 @@ void test('aggregate stops a timed-out backend and keeps the fast one', async ()
   assert.equal(results[0]?.source, 'fast')
   assert.match(aggregate.lastErrors()[0]?.message ?? '', /timed out after 10ms/)
   assert.ok(elapsed < 80, `timed-out backend should not block: ${elapsed}ms`)
+})
+
+void test('Tavily parser maps content/answer/raw_content, truncates and de-duplicates', () => {
+  const results = parseTavilySearchResponse(
+    readFileSync(TAVILY_FIXTURE_PATH, 'utf8'),
+  )
+
+  assert.equal(results.length, 3)
+  const answer = results[0]
+  assert.equal(answer?.source, 'tavily-answer')
+  assert.equal(answer?.url, 'tavily://answer')
+  assert.match(answer?.title ?? '', /仅供参考/)
+  assert.match(answer?.snippet ?? '', /仅供参考，以原文为准/)
+  assert.match(answer?.snippet ?? '', /No relevant information was found/)
+
+  assert.equal(
+    results[1]?.url,
+    'https://d.lingnan.edu.cn/jwc/info/3055/10616.htm',
+  )
+  assert.equal(results[1]?.source, 'tavily')
+  assert.match(results[1]?.snippet ?? '', /周生彬/)
+
+  assert.equal(
+    results[2]?.url,
+    'http://newsnew.lingnan.edu.cn/info/1082/1181506.htm',
+  )
+  assert.equal(results[2]?.snippet.length, TAVILY_MAX_CONTENT_CHARS)
+  assert.equal(
+    results.some((entry) => entry.title.includes('重复 URL')),
+    false,
+  )
+})
+
+void test('missing Tavily key is recorded and the aggregate falls back', async () => {
+  let fetched = false
+  const missing = createTavilyBackend({
+    apiKey: '',
+    fetchImpl: async () => {
+      fetched = true
+      return new Response('{}')
+    },
+  })
+  const fast: SearchBackend = {
+    name: 'fast',
+    async search() {
+      return [result('https://fast.example/ok')]
+    },
+  }
+  const aggregate = createAggregateBackend([missing, fast], {
+    backendTimeoutMs: 100,
+  })
+  const results = await aggregate.search(
+    { query: '周生彬 岭南师范学院', limit: 5 },
+    { signal: new AbortController().signal },
+  )
+
+  assert.equal(fetched, false)
+  assert.equal(results.length, 1)
+  assert.equal(results[0]?.source, 'fast')
+  assert.match(aggregate.lastErrors()[0]?.message ?? '', /API key is missing/)
 })

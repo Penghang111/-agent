@@ -233,3 +233,60 @@ void test('deep_search fetches concurrently, preserves order and caps concurrenc
   assert.ok(maxActive <= 3, `concurrency exceeded 3: ${maxActive}`)
   assert.ok(elapsed < 140, `expected faster than serial 5x30ms, got ${elapsed}ms`)
 })
+
+void test('Tavily content is used directly; non-Tavily results still fetch', async () => {
+  const hits = [
+    {
+      title: 'Tavily result',
+      url: 'https://tavily.example/page',
+      source: 'tavily',
+      snippet: 'pre-extracted Tavily body',
+    },
+    {
+      title: '360 result',
+      url: 'https://so.example/page',
+      source: 'so360',
+      snippet: 'search snippet only',
+    },
+  ]
+  const websearch = defineTool<
+    { query: string; limit?: number },
+    unknown
+  >({
+    name: 'websearch',
+    description: 'fake websearch with sources',
+    async execute() {
+      return { provider: 'fixture', results: hits }
+    },
+  })
+  const calls: string[] = []
+  const webfetch = defineTool<
+    { url: string; maxChars?: number },
+    unknown
+  >({
+    name: 'webfetch',
+    description: 'fake webfetch',
+    async execute(input) {
+      calls.push(input.url)
+      return {
+        url: input.url,
+        title: 'fetched',
+        text: 'fetched body',
+        truncated: false,
+      }
+    },
+  })
+  const tool = createDeepSearchTool({ websearch, webfetch })
+
+  const output = await runTool<DeepSearchOutput>(
+    tool,
+    { query: 'x', limit: 2 },
+    createTestContext(),
+  )
+
+  assert.deepEqual(calls, ['https://so.example/page'])
+  assert.equal(output.results[0]?.source, 'tavily')
+  assert.equal(output.results[0]?.text, 'pre-extracted Tavily body')
+  assert.equal(output.results[1]?.source, 'so360')
+  assert.equal(output.results[1]?.text, 'fetched body')
+})

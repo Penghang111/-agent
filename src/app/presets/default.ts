@@ -10,6 +10,7 @@ import {
   createDuckDuckGoBackend,
   createHackerNewsBackend,
   createSo360Backend,
+  createTavilyBackend,
   createWebsearchPlugin,
 } from '../../plugins/websearch'
 import { createDeepSearchPlugin } from '../../plugins/deepsearch'
@@ -23,6 +24,7 @@ export const defaultPreset: Preset = {
     () =>
       createWebsearchPlugin({
         backends: [
+          createTavilyBackend(),
           createSo360Backend(),
           createHackerNewsBackend(),
           createDuckDuckGoBackend(),

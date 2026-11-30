@@ -19,9 +19,11 @@ export const WEBSEARCH_DESCRIPTION =
   'Search public web sources when the answer depends on current or external ' +
   'information not present in the conversation, such as news, releases, ' +
   'documentation, community discussions, or fact-checking. The configured ' +
-  'backends are public keyword search sources (for example 360 Search, ' +
-  'Hacker News and DuckDuckGo). When multiple sources are configured, results ' +
-  'are merged by relevance and de-duplicated by URL. If search repeatedly ' +
+  'backends are public keyword search sources (for example Tavily, 360 Search, ' +
+  'Hacker News and DuckDuckGo). Tavily, when configured, returns long ' +
+  'pre-extracted page content in snippets and its automatic answer is a ' +
+  'clearly-labelled advisory item. When multiple sources are configured, ' +
+  'results are merged by relevance and de-duplicated by URL. If search repeatedly ' +
   'returns empty results, tell the user you could not find anything; do not ' +
   'keep retrying different keywords. Pass only search keywords in `query`: ' +
   'do not add a site name, do not use `site:` syntax, and do not write a full ' +

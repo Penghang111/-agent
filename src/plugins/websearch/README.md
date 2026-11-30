@@ -12,12 +12,14 @@ import {
   createDuckDuckGoBackend,
   createHackerNewsBackend,
   createSo360Backend,
+  createTavilyBackend,
   createWebsearchPlugin,
 } from './index'
 
 const tools = createToolRegistry()
 const plugin = createWebsearchPlugin({
   backends: [
+    createTavilyBackend(),
     createSo360Backend(),
     createHackerNewsBackend(),
     createDuckDuckGoBackend(),
@@ -36,7 +38,8 @@ plugin.register(tools)
 | `defaultLimit` | `5` | 工具未传 `limit` 时的默认值，最终 clamp 到 1–10 |
 
 只传一个 backend 时行为不变；传多个时自动套 `createAggregateBackend()`。
-default preset 配置为 `[so360, hackernews, duckduckgo]` 三个后端。
+default preset 配置为 `[tavily, so360, hackernews, duckduckgo]` 四个后端。
+Tavily key 只从 `TAVILY_API_KEY` 或宿主参数读取；缺失时该 backend 记错并跳过，其余源继续。
 
 ## 工具参数
 
@@ -66,7 +69,7 @@ default preset 配置为 `[so360, hackernews, duckduckgo]` 三个后端。
 
 ## 能力边界
 
-- 当前默认组合覆盖 **360 搜索 + Hacker News + DuckDuckGo HTML**；360 对中文查询更有效。
+- 当前默认组合覆盖 **Tavily + 360 + Hacker News + DuckDuckGo**；Tavily 提供预提取正文，360 对中文查询有效。
 - 聚合层每个 backend 9s 超时；达到 `limit` 后不再请求后续 backend，避免慢源拖累。
 - 需要更广的网页搜索时，可接入带 API key 的通用搜索后端（如 Tavily、Serper），
   而不是让模型选择后端。
@@ -104,6 +107,7 @@ API key 型后端由宿主从环境变量读取并注入工厂，不写死、不
 - 遵守搜索源的 API 条款 / `robots.txt`，只查公开信息。
 - 360 / HN / DDG 后端均最小间隔 1 秒；每个 backend 9s 超时，融合后总条数仍受控。
 - 不绕过反爬、不碰登录态、不做高频批量抓取。
+- Tavily 的 `content` 是正文主角；`answer` 只作为 `tavily-answer` 附加条目，并明确标注“仅供参考，以原文为准”。
 - 实测 360 可用并返回中文目标；DDG HTML 端点仍不可达，失败由聚合层容错。
 
 ## 测试
@@ -113,5 +117,6 @@ API key 型后端由宿主从环境变量读取并注入工厂，不写死、不
   fixture backend → tool/result → 最终回答。
 - `fixtures/websearch/sample.json`：真实 HN 响应；
   `fixtures/websearch/duckduckgo-sample.html`：DDG 结构样本（网络不可达时为构造样本）；
-  `fixtures/websearch/so360-sample.html`：真实 360 中文搜索响应。
+  `fixtures/websearch/so360-sample.html`：真实 360 中文搜索响应；
+  `fixtures/websearch/tavily-sample.json`：手工 Tavily 小样本（无 key）。
 - 测试不联网、不烧 key。

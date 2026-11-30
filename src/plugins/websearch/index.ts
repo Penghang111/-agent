@@ -91,6 +91,14 @@ export {
   SO360_BACKEND,
 } from './backends/so360'
 export type { So360BackendOptions } from './backends/so360'
+export {
+  createTavilyBackend,
+  parseTavilySearchResponse,
+  TAVILY_ANSWER_SOURCE,
+  TAVILY_BACKEND,
+  TAVILY_MAX_CONTENT_CHARS,
+} from './backends/tavily'
+export type { TavilyBackendOptions } from './backends/tavily'
 export { createAggregateBackend } from './backends/aggregate'
 export type {
   AggregateBackend,

@@ -86,7 +86,7 @@ export function createAggregateBackend(
           const key = normalizeUrlKey(result.url)
           if (seen.has(key)) continue
           seen.add(key)
-          merged.push({ ...result, source: backend.name })
+          merged.push({ ...result, source: result.source ?? backend.name })
         }
       }
 
