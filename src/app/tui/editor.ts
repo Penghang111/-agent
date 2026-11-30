@@ -13,6 +13,15 @@ export interface EditorHandlers {
   onCancel(): void
   onExit(): void
   onChange?(): void
+  onScroll?(
+    action:
+      | 'line-up'
+      | 'line-down'
+      | 'page-up'
+      | 'page-down'
+      | 'top'
+      | 'bottom',
+  ): void
 }
 
 export interface EditorOptions {
@@ -28,8 +37,17 @@ const SHIFT_ENTER = [
   '\x1b[27;2;13u',
 ]
 
+/** SGR 1006 + basic mouse tracking; disabled again on editor.stop(). */
+export const MOUSE_ENABLE = '\x1b[?1000h\x1b[?1006h'
+export const MOUSE_DISABLE = '\x1b[?1000l\x1b[?1006l'
+
+const LINE_UP = ['\x1b[1;2A', '\x1b[1;5A']
+const LINE_DOWN = ['\x1b[1;2B', '\x1b[1;5B']
+
 const KNOWN_SEQUENCES = [
   ...SHIFT_ENTER,
+  ...LINE_UP,
+  ...LINE_DOWN,
   '\x1b[A',
   '\x1b[B',
   '\x1b[C',
@@ -39,7 +57,22 @@ const KNOWN_SEQUENCES = [
   '\x1b[1~',
   '\x1b[4~',
   '\x1b[3~',
+  '\x1b[5~',
+  '\x1b[6~',
 ]
+
+function isScrollKey(sequence: string): boolean {
+  return (
+    LINE_UP.includes(sequence) ||
+    LINE_DOWN.includes(sequence) ||
+    sequence === '\x1b[5~' ||
+    sequence === '\x1b[6~' ||
+    sequence === '\x1b[H' ||
+    sequence === '\x1b[1~' ||
+    sequence === '\x1b[F' ||
+    sequence === '\x1b[4~'
+  )
+}
 
 export class TuiEditor {
   private readonly handlers: EditorHandlers
@@ -54,6 +87,7 @@ export class TuiEditor {
   private draft = ''
   private busy = false
   private started = false
+  private mouseEnabled = false
   private pending = ''
   private escapeTimer: NodeJS.Timeout | undefined
 
@@ -73,8 +107,11 @@ export class TuiEditor {
       this.input.setRawMode(true)
       this.input.resume()
       this.input.on('data', this.onData)
+      this.output.write(MOUSE_ENABLE)
+      this.mouseEnabled = true
       this.started = true
     } catch (error) {
+      this.disableMouse()
       try {
         this.input.setRawMode(false)
       } catch {
@@ -84,10 +121,11 @@ export class TuiEditor {
     }
   }
 
-  /** Restore terminal input state. */
+  /** Restore terminal input state, including mouse tracking. */
   stop(): void {
     if (!this.started) return
     this.started = false
+    this.disableMouse()
     this.clearEscapeTimer()
     this.input.off('data', this.onData)
     if (typeof this.input.setRawMode === 'function') {
@@ -128,8 +166,6 @@ export class TuiEditor {
       this.handlers.onCancel()
       return
     }
-
-    if (this.busy) return
 
     this.clearEscapeTimer()
     this.pending += data
@@ -178,6 +214,19 @@ export class TuiEditor {
       return 'incomplete'
     }
 
+    const mouse = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/.exec(this.pending)
+    if (mouse !== null) {
+      this.pending = this.pending.slice(mouse[0].length)
+      this.handleMouse(
+        Number(mouse[1]),
+        Number(mouse[2]),
+        Number(mouse[3]),
+        mouse[4] === 'M',
+      )
+      return mouse[0]
+    }
+    if (/^\x1b\[<[0-9;]*$/.test(this.pending)) return 'incomplete'
+
     const csi = /^\x1b\[[0-9;]*[A-Za-z~]/.exec(this.pending)
     if (csi !== null) {
       this.pending = this.pending.slice(csi[0].length)
@@ -215,13 +264,41 @@ export class TuiEditor {
     }
   }
 
+  private disableMouse(): void {
+    if (!this.mouseEnabled) return
+    this.output.write(MOUSE_DISABLE)
+    this.mouseEnabled = false
+  }
+
+  private handleMouse(
+    button: number,
+    _x: number,
+    _y: number,
+    press: boolean,
+  ): void {
+    if (!press || (button & 64) === 0) return
+    const direction = button & 3
+    if (direction === 0) this.handlers.onScroll?.('line-up')
+    else if (direction === 1) this.handlers.onScroll?.('line-down')
+  }
+
   private applyKey(sequence: string): void {
+    if (this.busy && !isScrollKey(sequence)) return
+
     if (SHIFT_ENTER.includes(sequence)) {
       this.insert('\n')
       return
     }
 
     switch (sequence) {
+      case '\x1b[1;2A':
+      case '\x1b[1;5A':
+        this.handlers.onScroll?.('line-up')
+        return
+      case '\x1b[1;2B':
+      case '\x1b[1;5B':
+        this.handlers.onScroll?.('line-down')
+        return
       case '\x1b[A':
         this.moveUp()
         return
@@ -234,15 +311,19 @@ export class TuiEditor {
       case '\x1b[D':
         this.moveLeft()
         return
+      case '\x1b[5~':
+        this.handlers.onScroll?.('page-up')
+        return
+      case '\x1b[6~':
+        this.handlers.onScroll?.('page-down')
+        return
       case '\x1b[H':
       case '\x1b[1~':
-        this.cursor = this.lineStart()
-        this.changed()
+        this.handlers.onScroll?.('top')
         return
       case '\x1b[F':
       case '\x1b[4~':
-        this.cursor = this.lineEnd()
-        this.changed()
+        this.handlers.onScroll?.('bottom')
         return
       case '\x1b[3~':
         this.deleteForward()
@@ -253,6 +334,7 @@ export class TuiEditor {
   }
 
   private applyChar(char: string): void {
+    if (this.busy) return
     switch (char) {
       case '\x03':
         this.handlers.onCancel()
@@ -267,6 +349,14 @@ export class TuiEditor {
       case '\x7f':
       case '\x08':
         this.backspace()
+        return
+      case '\x01': // Ctrl+A: line start (Home is now scroll-to-top)
+        this.cursor = this.lineStart()
+        this.changed()
+        return
+      case '\x05': // Ctrl+E: line end (End is now scroll-to-bottom)
+        this.cursor = this.lineEnd()
+        this.changed()
         return
       case '\t':
         return

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title> 噜噜测试页 &amp; 正文提取 </title>
+  <style>
+    body { color: #333; }
+    .hidden-by-style { display: none; }
+  </style>
+  <script>
+    window.secret = 'script-should-not-appear'
+  </script>
+</head>
+<body>
+  <header class="site-header">站点头部不应出现</header>
+  <nav class="site-nav">导航菜单不应出现</nav>
+
+  <main>
+    <h1>噜噜的文章标题</h1>
+    <p>第一段正文：这是从 HTML 中提取出来的可读文本。</p>
+    <p>第二段正文：段落之间应该保留换行，&amp; 实体应该被解码。</p>
+    <div>
+      嵌套 div 里的正文也应该保留。
+      <span>行内 span 文本保留。</span>
+    </div>
+  </main>
+
+  <aside>侧栏不应出现</aside>
+  <footer>页脚不应出现</footer>
+
+  <section id="long">
+    <p>这是一段用于截断测试的长文本。ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789</p>
+  </section>
+
+  <script>
+    window.afterBody = 'after-body-script-should-not-appear'
+  </script>
+</body>
+</html>

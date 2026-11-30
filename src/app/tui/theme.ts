@@ -46,9 +46,43 @@ export const TOKEN_ANSI: Readonly<Record<ColorToken, string>> = {
 
 export type Colorize = (value: string) => string
 
+/** Welcome mascot palette; separate from the eight semantic UI tokens. */
+export type WelcomeColor =
+  | 'body'
+  | 'muzzle'
+  | 'shorts'
+  | 'fruit'
+  | 'stem'
+  | 'eye'
+  | 'highlight'
+  | 'smile'
+
+export const WELCOME_HEX: Readonly<Record<WelcomeColor, string>> = {
+  body: '#FFD93B',
+  muzzle: '#FF8C42',
+  shorts: '#FF8C42',
+  fruit: '#FF9F1C',
+  stem: '#6AB04C',
+  eye: '#1E5AA8',
+  highlight: '#FFFFFF',
+  smile: '#4A2C17',
+}
+
+export const WELCOME_ANSI: Readonly<Record<WelcomeColor, string>> = {
+  body: '\x1b[38;2;255;217;59m',
+  muzzle: '\x1b[38;2;255;140;66m',
+  shorts: '\x1b[38;2;255;140;66m',
+  fruit: '\x1b[38;2;255;159;28m',
+  stem: '\x1b[38;2;106;176;76m',
+  eye: '\x1b[38;2;30;90;168m',
+  highlight: '\x1b[38;2;255;255;255m',
+  smile: '\x1b[38;2;74;44;23m',
+}
+
 export interface Theme {
   readonly enabled: boolean
   readonly tokens: Readonly<Record<ColorToken, Colorize>>
+  readonly welcome: Readonly<Record<WelcomeColor, Colorize>>
 }
 
 /** Color is enabled only for a color-capable TERM and NO_COLOR != 1. */
@@ -66,6 +100,11 @@ export function createTheme(env: ThemeEnv = process.env): Theme {
     const prefix = TOKEN_ANSI[token]
     return (value) => `${prefix}${value}\x1b[0m`
   }
+  const makeWelcome = (color: WelcomeColor): Colorize => {
+    if (!enabled) return (value) => value
+    const prefix = WELCOME_ANSI[color]
+    return (value) => `${prefix}${value}\x1b[0m`
+  }
 
   return {
     enabled,
@@ -78,6 +117,16 @@ export function createTheme(env: ThemeEnv = process.env): Theme {
       warning: make('warning'),
       error: make('error'),
       code: make('code'),
+    },
+    welcome: {
+      body: makeWelcome('body'),
+      muzzle: makeWelcome('muzzle'),
+      shorts: makeWelcome('shorts'),
+      fruit: makeWelcome('fruit'),
+      stem: makeWelcome('stem'),
+      eye: makeWelcome('eye'),
+      highlight: makeWelcome('highlight'),
+      smile: makeWelcome('smile'),
     },
   }
 }

@@ -246,3 +246,45 @@ function findToolIndex(
   }
   return -1
 }
+
+/** Viewport position for the scrollable transcript. */
+export interface ScrollState {
+  /** First visible transcript line, counted from the top of the full buffer. */
+  readonly offset: number
+  /** True while the viewport should follow new content at the bottom. */
+  readonly follow: boolean
+}
+
+export function createScrollState(): ScrollState {
+  return { offset: 0, follow: true }
+}
+
+/** Reconcile with a new max offset after content changes or a resize. */
+export function syncScroll(
+  state: ScrollState,
+  maxOffset: number,
+): ScrollState {
+  const max = Math.max(0, maxOffset)
+  if (state.follow) return { offset: max, follow: true }
+  const offset = Math.max(0, Math.min(state.offset, max))
+  return { offset, follow: offset >= max }
+}
+
+/** Move by a page (positive = down) while preserving the buffer. */
+export function scrollPage(
+  state: ScrollState,
+  delta: number,
+  maxOffset: number,
+): ScrollState {
+  const max = Math.max(0, maxOffset)
+  const offset = Math.max(0, Math.min(state.offset + delta, max))
+  return { offset, follow: offset >= max }
+}
+
+export function scrollToTop(maxOffset: number): ScrollState {
+  return { offset: 0, follow: maxOffset <= 0 }
+}
+
+export function scrollToBottom(maxOffset: number): ScrollState {
+  return { offset: Math.max(0, maxOffset), follow: true }
+}

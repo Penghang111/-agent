@@ -7,14 +7,17 @@
  */
 
 import type { ToolRegistry, ToolDefinition } from '../../core/tools'
+import { createAggregateBackend } from './backends/aggregate'
 import { createHackerNewsBackend } from './backends/hackernews'
 import { createWebsearchTool, WEBSEARCH_TOOL_NAME } from './tool'
 import type { WebsearchToolOptions } from './tool'
 import type { SearchBackend } from './types'
 
 export interface WebsearchPluginOptions {
-  /** Defaults to the keyless Hacker News backend. */
+  /** Single-backend compatibility; defaults to the keyless Hacker News backend. */
   readonly backend?: SearchBackend
+  /** Preferred multi-backend configuration; takes precedence over `backend`. */
+  readonly backends?: readonly SearchBackend[]
   readonly defaultLimit?: number
 }
 
@@ -30,7 +33,16 @@ export interface WebsearchPlugin {
 export function createWebsearchPlugin(
   options: WebsearchPluginOptions = {},
 ): WebsearchPlugin {
-  const backend = options.backend ?? createHackerNewsBackend()
+  const configured =
+    options.backends ??
+    (options.backend === undefined
+      ? [createHackerNewsBackend()]
+      : [options.backend])
+  if (configured.length === 0) {
+    throw new Error('websearch requires at least one backend')
+  }
+  const backend =
+    configured.length === 1 ? configured[0] : createAggregateBackend(configured)
   const toolOptions: WebsearchToolOptions =
     options.defaultLimit === undefined
       ? {}
@@ -67,6 +79,18 @@ export {
   HACKER_NEWS_BACKEND,
 } from './backends/hackernews'
 export type { HackerNewsBackendOptions } from './backends/hackernews'
+export {
+  createDuckDuckGoBackend,
+  parseDuckDuckGoSearchResponse,
+  DUCKDUCKGO_BACKEND,
+} from './backends/duckduckgo'
+export type { DuckDuckGoBackendOptions } from './backends/duckduckgo'
+export { createAggregateBackend } from './backends/aggregate'
+export type {
+  AggregateBackend,
+  AggregateBackendError,
+  AggregateBackendOptions,
+} from './backends/aggregate'
 export type {
   SearchBackend,
   SearchContext,

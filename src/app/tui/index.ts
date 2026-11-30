@@ -14,13 +14,18 @@ import {
   applyDelta,
   applySessionEvent,
   createInitialState,
+  createScrollState,
   markError,
+  scrollPage,
+  scrollToBottom,
+  scrollToTop,
   setBusy,
+  syncScroll,
 } from './state'
 import type { TuiState } from './state'
 import { createTheme, stripAnsi } from './theme'
 import type { ThemeEnv } from './theme'
-import { renderFrame } from './view'
+import { renderFrame, renderTranscript, wrapText } from './view'
 import type { ViewFrame } from './view'
 
 export interface TuiOptions {
@@ -48,6 +53,11 @@ export async function startTui(
     model: runtime.model,
     traceSuffix,
   })
+  let scroll = createScrollState()
+  let lastFrame: ViewFrame | undefined
+  let transcriptCache: readonly string[] | undefined
+  let transcriptCacheWidth = -1
+  let transcriptCacheState: TuiState | undefined
 
   let shuttingDown = false
   let editorBusy = false
@@ -65,21 +75,64 @@ export async function startTui(
   const terminalWidth = (): number =>
     Math.max(20, Math.min((output.columns ?? 80) - 1, 160))
 
-  const maxTranscriptLines = (): number =>
-    Math.max(1, (output.rows ?? 24) - 12)
+  // T + input + 7 fixed frame lines must fit the terminal rows.
+  const maxTranscriptLines = (inputLineCount: number): number =>
+    Math.max(1, (output.rows ?? 24) - 7 - inputLineCount)
 
   const render = (): void => {
     if (shuttingDown) return
     const text = editor.getText()
     const cursor = editor.getCursor()
     const width = terminalWidth()
+    const inputLineCount = Math.max(
+      1,
+      wrapText(text, Math.max(1, width - 6)).length,
+    )
+    if (
+      transcriptCache === undefined ||
+      transcriptCacheWidth !== width ||
+      transcriptCacheState !== state
+    ) {
+      transcriptCache = renderTranscript(state, theme, width)
+      transcriptCacheWidth = width
+      transcriptCacheState = state
+    }
     const frame = renderFrame(
       state,
       { text, cursor, disabled: state.busy || editorBusy },
       theme,
-      { width, maxTranscriptLines: maxTranscriptLines() },
+      {
+        width,
+        maxTranscriptLines: maxTranscriptLines(inputLineCount),
+        scrollOffset: scroll.offset,
+        follow: scroll.follow,
+        transcript: transcriptCache,
+      },
     )
+    lastFrame = frame
+    scroll = syncScroll(scroll, frame.maxScrollOffset)
     screen.render(frame, width, frame.inputCursorLine, frame.inputCursorColumn)
+  }
+
+  const handleScroll = (
+    action:
+      | 'line-up'
+      | 'line-down'
+      | 'page-up'
+      | 'page-down'
+      | 'top'
+      | 'bottom',
+  ): void => {
+    if (shuttingDown) return
+    const max = lastFrame?.maxScrollOffset ?? 0
+    const page = Math.max(1, lastFrame?.viewportHeight ?? 1)
+    if (action === 'line-up') scroll = scrollPage(scroll, -1, max)
+    else if (action === 'line-down') scroll = scrollPage(scroll, 1, max)
+    else if (action === 'page-up') scroll = scrollPage(scroll, -page, max)
+    else if (action === 'page-down') scroll = scrollPage(scroll, page, max)
+    else if (action === 'top') scroll = scrollToTop(max)
+    else scroll = scrollToBottom(max)
+    render()
   }
 
   const unlockEditor = (): void => {
@@ -155,6 +208,7 @@ export async function startTui(
       onCancel: () => shutdown(130, true),
       onExit: () => shutdown(0, false),
       onChange: render,
+      onScroll: handleScroll,
     },
   })
 

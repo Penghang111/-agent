@@ -13,6 +13,8 @@ export interface SearchResult {
   readonly title: string
   readonly url: string
   readonly snippet: string
+  /** Set by the aggregate backend for per-result provenance. */
+  readonly source?: string
 }
 
 /** Context passed to every backend; network I/O must forward `signal`. */

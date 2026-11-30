@@ -25,7 +25,9 @@ import type {
   SessionEvent,
 } from '../../../src/index'
 import {
+  createAggregateBackend,
   createWebsearchPlugin,
+  parseDuckDuckGoSearchResponse,
   parseHackerNewsSearchResponse,
 } from '../../../src/plugins/websearch'
 import type {
@@ -34,6 +36,14 @@ import type {
 } from '../../../src/plugins/websearch'
 
 const FIXTURE_PATH = join(__dirname, '../../../fixtures/websearch/sample.json')
+const DDG_FIXTURE_PATH = join(
+  __dirname,
+  '../../../fixtures/websearch/duckduckgo-sample.html',
+)
+
+function result(url: string, title = url): SearchResult {
+  return { title, url, snippet: `snippet ${title}` }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -201,4 +211,102 @@ void test('fixture backend drives the websearch tool end-to-end', async () => {
   assert.equal(serializedFirst['title'], firstResult.title)
 
   assertClosedBoundaries(session.events)
+})
+
+void test('DuckDuckGo parser resolves uddg redirects and extracts title/snippet', () => {
+  const results = parseDuckDuckGoSearchResponse(
+    readFileSync(DDG_FIXTURE_PATH, 'utf8'),
+  )
+
+  assert.equal(results.length, 3)
+  assert.deepEqual(
+    results.map((entry) => entry.url),
+    [
+      'https://www.typescriptlang.org/',
+      'https://en.wikipedia.org/wiki/TypeScript',
+      'https://github.com/microsoft/TypeScript',
+    ],
+  )
+  assert.equal(results[0]?.title, 'TypeScript: JavaScript With Syntax For Types.')
+  assert.match(results[0]?.snippet ?? '', /JavaScript/)
+  assert.match(results[0]?.snippet ?? '', /strongly typed/)
+  assert.match(results[1]?.snippet ?? '', /static typing/)
+  assert.equal(
+    results.some((entry) => entry.url.includes('duckduckgo.com/l/')),
+    false,
+    'redirect wrapper must not leak into result URLs',
+  )
+})
+
+void test('aggregate backend de-duplicates URLs, labels sources and caps total', async () => {
+  const alpha: SearchBackend = {
+    name: 'alpha',
+    async search() {
+      return [
+        result('https://example.com/a', 'alpha a'),
+        result('https://example.com/shared', 'alpha shared'),
+      ]
+    },
+  }
+  const beta: SearchBackend = {
+    name: 'beta',
+    async search() {
+      return [
+        result('https://example.com/shared', 'beta shared'),
+        result('https://example.com/b', 'beta b'),
+      ]
+    },
+  }
+  const aggregate = createAggregateBackend([alpha, beta])
+
+  const results = await aggregate.search(
+    { query: 'x', limit: 5 },
+    { signal: new AbortController().signal },
+  )
+  assert.deepEqual(
+    results.map((entry) => entry.url),
+    [
+      'https://example.com/a',
+      'https://example.com/shared',
+      'https://example.com/b',
+    ],
+  )
+  assert.deepEqual(
+    results.map((entry) => entry.source),
+    ['alpha', 'alpha', 'beta'],
+  )
+  assert.equal(results[1]?.title, 'alpha shared')
+  assert.deepEqual(aggregate.lastErrors(), [])
+
+  const capped = await aggregate.search(
+    { query: 'x', limit: 2 },
+    { signal: new AbortController().signal },
+  )
+  assert.equal(capped.length, 2)
+})
+
+void test('aggregate backend keeps working when one backend throws', async () => {
+  const failing: SearchBackend = {
+    name: 'bad',
+    async search() {
+      throw new Error('source down')
+    },
+  }
+  const good: SearchBackend = {
+    name: 'good',
+    async search() {
+      return [result('https://example.com/ok', 'good result')]
+    },
+  }
+  const aggregate = createAggregateBackend([failing, good])
+
+  const results = await aggregate.search(
+    { query: 'x', limit: 5 },
+    { signal: new AbortController().signal },
+  )
+  assert.equal(results.length, 1)
+  assert.equal(results[0]?.source, 'good')
+  assert.deepEqual(aggregate.lastErrors(), [
+    { backend: 'bad', message: 'source down' },
+  ])
 })

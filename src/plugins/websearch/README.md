@@ -8,25 +8,30 @@
 
 ```ts
 import { createToolRegistry } from '../../core/tools'
-import { createWebsearchPlugin } from './index'
+import {
+  createDuckDuckGoBackend,
+  createHackerNewsBackend,
+  createWebsearchPlugin,
+} from './index'
 
 const tools = createToolRegistry()
 const plugin = createWebsearchPlugin({
-  // 可选；默认 createHackerNewsBackend()
-  // backend: createHackerNewsBackend({ minIntervalMs: 1500 }),
+  backends: [createHackerNewsBackend(), createDuckDuckGoBackend()],
   // defaultLimit: 5,
 })
 plugin.register(tools)
 ```
 
-`createWebsearchPlugin({ backend?, defaultLimit? })`：
+`createWebsearchPlugin({ backend?, backends?, defaultLimit? })`：
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
-| `backend` | `createHackerNewsBackend()` | 任意实现 `SearchBackend` 的搜索源 |
+| `backend` | `createHackerNewsBackend()` | 单 backend 兼容写法 |
+| `backends` | 无 | 多 backend 列表；配置后优先于 `backend` |
 | `defaultLimit` | `5` | 工具未传 `limit` 时的默认值，最终 clamp 到 1–10 |
 
-默认后端是 Hacker News（Algolia）公开 API：免 key、公开数据、串行调用、最小间隔 1 秒。
+只传一个 backend 时行为不变；传多个时自动套 `createAggregateBackend()`。
+default preset 配置为 `[hackernews, duckduckgo]` 两个后端。
 
 ## 工具参数
 
@@ -43,20 +48,24 @@ plugin.register(tools)
 
 ```ts
 {
-  provider: 'hackernews',
-  results: [{ title, url, snippet }]
+  provider: 'hackernews+duckduckgo',
+  results: [{ title, url, snippet, source: 'hackernews' }]
 }
 ```
 
-- `provider` 标明实际来源，便于溯源与日志。
-- `results` 顺序保持后端返回顺序；`limit` 只截断数量。
+- 顶层 `provider` 是实际 backend（单后端）或融合名（多后端）。
+- 每条结果的 `source` 标明来自哪个后端，便于溯源与日志。
+- 融合层按 URL 去重、保持后端调用顺序；总条数受 `limit` 限制。
+- 某个后端抛错时记入 `lastErrors()` 并继续使用其他后端结果。
 - `renderWebsearchOutput()` 提供文本渲染；不改变工具返回的 JSON 结构。
 
 ## 能力边界
 
-- 当前默认后端只覆盖 **Hacker News 内容**，不是通用网页搜索。
-- 需要更广的网页搜索时，应接入带 API key 的通用搜索后端（如 Tavily、Serper），
+- 当前默认组合覆盖 **Hacker News + DuckDuckGo HTML**，仍不是完整通用搜索。
+- 需要更广的网页搜索时，可接入带 API key 的通用搜索后端（如 Tavily、Serper），
   而不是让模型选择后端。
+- DuckDuckGo 后端只解析公开 HTML 结果页；`//duckduckgo.com/l/?uddg=...`
+  会解码为真实目标 URL，不把中转链接交给模型。
 - 不做登录态、付费墙、反爬绕过；只查公开信息。
 
 ## 新增一个后端
@@ -78,7 +87,8 @@ export function createExampleBackend(): SearchBackend {
 }
 ```
 
-2. 在组装处传入：`createWebsearchPlugin({ backend: createExampleBackend() })`。
+2. 在组装处传入：`createWebsearchPlugin({ backends: [createExampleBackend()] })`
+   或与其他后端一起传入；多个后端会自动融合。
 3. **`tool.ts` 不需要改**：工具只依赖 `SearchBackend` 接口。
 
 API key 型后端由宿主从环境变量读取并注入工厂，不写死、不打印 key。
@@ -86,12 +96,15 @@ API key 型后端由宿主从环境变量读取并注入工厂，不写死、不
 ## 合规与频率
 
 - 遵守搜索源的 API 条款 / `robots.txt`，只查公开信息。
-- 默认后端串行调用、最小间隔 1 秒；`limit` 上限 10。
+- HN / DDG 后端均串行调用、最小间隔 1 秒；`limit` 上限 10，融合后总条数仍受控。
 - 不绕过反爬、不碰登录态、不做高频批量抓取。
-- HN Algolia 公开 API 有限流；生产使用时按其条款配置节流与重试退避。
+- DDG HTML 端点在当前网络曾不可达；真实链路未验证，后端起不到作用时融合层会继续使用 HN 结果。
 
 ## 测试
 
 - `tests/plugins/websearch/tool.spec.ts`：fixture 解析、畸形输入、插件注册、参数 schema。
-- `tests/plugins/websearch/backends.spec.ts`：fixture backend → tool/result → 最终回答。
-- `fixtures/websearch/sample.json`：真实 HN 响应；测试不联网、不烧 key。
+- `tests/plugins/websearch/backends.spec.ts`：DDG fixture 解析、融合去重/容错、
+  fixture backend → tool/result → 最终回答。
+- `fixtures/websearch/sample.json`：真实 HN 响应；
+  `fixtures/websearch/duckduckgo-sample.html`：DDG 结构样本（网络不可达时为构造样本）。
+- 测试不联网、不烧 key。

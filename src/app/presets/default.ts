@@ -6,14 +6,23 @@
  */
 
 import { createCrawlerPlugin } from '../../plugins/crawler'
-import { createWebsearchPlugin } from '../../plugins/websearch'
+import {
+  createDuckDuckGoBackend,
+  createHackerNewsBackend,
+  createWebsearchPlugin,
+} from '../../plugins/websearch'
+import { createWebfetchPlugin } from '../../plugins/webfetch'
 import type { Preset } from './types'
 
 export const defaultPreset: Preset = {
   id: 'default',
-  description: 'Websearch plus the general-purpose crawler tools.',
+  description: 'Websearch (HN + DuckDuckGo), webfetch and crawler tools.',
   tools: [
-    () => createWebsearchPlugin(),
+    () =>
+      createWebsearchPlugin({
+        backends: [createHackerNewsBackend(), createDuckDuckGoBackend()],
+      }),
     () => createCrawlerPlugin(),
+    () => createWebfetchPlugin(),
   ],
 }

@@ -19,14 +19,16 @@ export const WEBSEARCH_DESCRIPTION =
   'Search public web sources when the answer depends on current or external ' +
   'information not present in the conversation, such as news, releases, ' +
   'documentation, community discussions, or fact-checking. The configured ' +
-  'backend is Hacker News Algolia story search and returns results by ' +
-  'relevance. Pass only search keywords in `query`: do not add a site name, ' +
-  'do not use `site:` syntax, and do not write a full sentence. Correct: ' +
-  'query: "TypeScript". Incorrect: query: "site:news.ycombinator.com ' +
-  'TypeScript popular posts". `limit` is an integer from 1 to 10 (default 5). ' +
-  'Returns { provider, results: [{ title, url, snippet }] }. The backend is ' +
-  'configured by the host and is not selectable by the model. Do not use this ' +
-  'for local file access or code execution.'
+  'backends are public keyword search sources (for example Hacker News and ' +
+  'DuckDuckGo). When multiple sources are configured, results are merged by ' +
+  'relevance and de-duplicated by URL. Pass only search keywords in `query`: ' +
+  'do not add a site name, do not use `site:` syntax, and do not write a full ' +
+  'sentence. Correct: query: "TypeScript". Incorrect: query: ' +
+  '"site:news.ycombinator.com TypeScript popular posts". `limit` is an ' +
+  'integer from 1 to 10 (default 5). Returns { provider, results: ' +
+  '[{ title, url, snippet, source? }] }. The backend selection is configured ' +
+  'by the host and is not selectable by the model. Do not use this for local ' +
+  'file access or code execution.'
 
 /** Output contract for consumers/UI renderers; core does not enforce it. */
 export const WEBSEARCH_OUTPUT_SCHEMA = {
@@ -41,6 +43,7 @@ export const WEBSEARCH_OUTPUT_SCHEMA = {
           title: { type: 'string' },
           url: { type: 'string' },
           snippet: { type: 'string' },
+          source: { type: 'string' },
         },
         required: ['title', 'url', 'snippet'],
         additionalProperties: false,
@@ -119,6 +122,7 @@ export function createWebsearchTool(
           title: result.title,
           url: result.url,
           snippet: result.snippet,
+          ...(result.source === undefined ? {} : { source: result.source }),
         })),
       }
     },
@@ -129,7 +133,8 @@ export function createWebsearchTool(
 export function renderWebsearchOutput(output: WebsearchOutput): string {
   const lines = [`[${output.provider}] ${output.results.length} result(s)`]
   output.results.forEach((result, index) => {
-    lines.push(`${index + 1}. ${result.title} — ${result.url}`)
+    const source = result.source === undefined ? '' : ` [${result.source}]`
+    lines.push(`${index + 1}. ${result.title} — ${result.url}${source}`)
     lines.push(`   ${result.snippet}`)
   })
   return lines.join('\n')

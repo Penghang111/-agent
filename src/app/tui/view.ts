@@ -7,7 +7,7 @@
 
 import type { TuiState, TranscriptItem, ToolItem } from './state'
 import { stripAnsi } from './theme'
-import type { Theme } from './theme'
+import type { Theme, WelcomeColor } from './theme'
 
 export const SYMBOLS = {
   user: '›',
@@ -35,6 +35,12 @@ export interface ViewInput {
 export interface RenderOptions {
   readonly width: number
   readonly maxTranscriptLines?: number
+  /** First visible line from the top of the full transcript buffer. */
+  readonly scrollOffset?: number
+  /** Follow the bottom when true; ignored when the buffer fits. */
+  readonly follow?: boolean
+  /** Pre-rendered full transcript; scrolling reuses it instead of re-rendering. */
+  readonly transcript?: readonly string[]
 }
 
 export interface ViewFrame {
@@ -42,6 +48,13 @@ export interface ViewFrame {
   readonly inputLineStart: number
   readonly inputCursorLine: number
   readonly inputCursorColumn: number
+  /** Full transcript line count, before viewport clipping. */
+  readonly totalTranscriptLines: number
+  /** Effective first visible line. */
+  readonly scrollOffset: number
+  readonly maxScrollOffset: number
+  /** Visible content lines (excluding ↑/↓ hints). */
+  readonly viewportHeight: number
 }
 
 const STARTUP_LINES = [
@@ -50,7 +63,50 @@ const STARTUP_LINES = [
   '试试：/1 用 websearch 查一下 TypeScript 热点、/2 解释一下这个项目的 core 结构、/3 写一段快速排序',
 ]
 
-const SHORTCUTS = 'Enter 发送 · Shift+Enter 换行 · /exit 退出 · Ctrl+C 取消'
+/**
+ * 24×12 "噜噜" welcome mascot. Region letters are resolved to theme colors
+ * (or monochrome glyphs when color is disabled) by renderMascot().
+ *
+ * H head/body yellow, E ear, O muzzle, S shorts, F fruit, G stem, B eye,
+ * W highlight, M smile.
+ */
+const MASCOT_WIDTH = 24
+const MASCOT_MIN_CONTENT_WIDTH = MASCOT_WIDTH + 4
+const MASCOT_ROWS = [
+  '...........GG...........',
+  '.........FFFFFF.........',
+  '........FFFFFFFF........',
+  '..E.....FFFFFFFF.....E..',
+  '.EEE...HHHHHHHHHH...EEE.',
+  '..HHHHHBBBHHHHBBBHHHHH..',
+  '..HHHHHWBBHHHHBBWHHHHH..',
+  '..HHHOOOOOOOOOOOOOOHHH..',
+  '..HHHOOOOOOMMOOOOOOHHH..',
+  '..HHHHHHHHHHHHHHHHHHHH..',
+  '..HHSSSSSSSSSSSSSSSSHH..',
+  '....HHHH........HHHH....',
+] as const
+
+interface MascotStyle {
+  readonly color: WelcomeColor
+  readonly colorGlyph: string
+  readonly monoGlyph: string
+}
+
+const MASCOT_STYLES: Readonly<Record<string, MascotStyle>> = {
+  H: { color: 'body', colorGlyph: '█', monoGlyph: '█' },
+  E: { color: 'body', colorGlyph: '█', monoGlyph: '█' },
+  O: { color: 'muzzle', colorGlyph: '▓', monoGlyph: '▓' },
+  S: { color: 'shorts', colorGlyph: '▒', monoGlyph: '▒' },
+  F: { color: 'fruit', colorGlyph: '●', monoGlyph: '●' },
+  G: { color: 'stem', colorGlyph: '▲', monoGlyph: '▲' },
+  B: { color: 'eye', colorGlyph: '◉', monoGlyph: '◉' },
+  W: { color: 'highlight', colorGlyph: '○', monoGlyph: '○' },
+  M: { color: 'smile', colorGlyph: '‿', monoGlyph: '‿' },
+}
+
+const SHORTCUTS =
+  'Enter 发送 · Shift+Enter 换行 · 滚轮/Shift+↑↓ · PgUp/PgDn 翻页 · Home/End 顶底 · /exit/Ctrl+C'
 
 export function renderStatusBar(state: TuiState, theme: Theme, width: number): string {
   const trace = state.traceSuffix.length > 0 ? state.traceSuffix : '-'
@@ -64,9 +120,18 @@ export function renderStatusBar(state: TuiState, theme: Theme, width: number): s
   return contentLine(line, theme, width)
 }
 
-export function renderStartup(theme: Theme, width: number): string[] {
+export function renderStartup(
+  theme: Theme,
+  width: number,
+  includeMascot = true,
+): string[] {
   const contentWidth = Math.max(1, width - 4)
   const lines: string[] = []
+
+  if (includeMascot) {
+    lines.push(...renderMascotBlock(theme, contentWidth))
+  }
+
   for (const raw of STARTUP_LINES) {
     for (const line of wrapText(raw, Math.max(1, contentWidth - 2))) {
       lines.push('  ' + theme.tokens.text(line))
@@ -75,12 +140,46 @@ export function renderStartup(theme: Theme, width: number): string[] {
   return lines
 }
 
+/** Indented mascot block for a given content width; empty when too narrow. */
+function renderMascotBlock(theme: Theme, contentWidth: number): string[] {
+  if (contentWidth < MASCOT_MIN_CONTENT_WIDTH) return []
+  const indent = Math.max(2, Math.floor((contentWidth - MASCOT_WIDTH) / 2))
+  return renderMascot(theme).map((line) => ' '.repeat(indent) + line)
+}
+
+/** Render the colored or monochrome mascot; no raw ANSI lives in this file. */
+export function renderMascot(theme: Theme): string[] {
+  return MASCOT_ROWS.map((row) => {
+    let output = ''
+    let index = 0
+    while (index < row.length) {
+      const code = row[index] ?? ' '
+      if (code === ' ') {
+        output += ' '
+        index += 1
+        continue
+      }
+      let end = index + 1
+      while (end < row.length && row[end] === code) end += 1
+      const style: MascotStyle | undefined = MASCOT_STYLES[code]
+      if (style === undefined) {
+        output += ' '.repeat(end - index)
+      } else {
+        const glyph = theme.enabled ? style.colorGlyph : style.monoGlyph
+        output += theme.welcome[style.color](glyph.repeat(end - index))
+      }
+      index = end
+    }
+    return output.replace(/ +$/, '')
+  })
+}
+
 export function renderTranscript(state: TuiState, theme: Theme, width: number): string[] {
   const contentWidth = Math.max(1, width - 4)
   const lines: string[] = []
 
   if (state.items.length === 0 && state.streamingText.length === 0) {
-    lines.push(...renderStartup(theme, width))
+    lines.push(...renderStartup(theme, width, state.error === undefined))
   }
 
   for (const item of state.items) {
@@ -130,11 +229,43 @@ export function renderFrame(
     theme.tokens.border(left + SYMBOLS.horizontal.repeat(width - 2) + right)
   const box = (value: string): string => contentLine(value, theme, width)
 
-  const transcript = renderTranscript(state, theme, width)
-  const visibleTranscript =
-    options.maxTranscriptLines === undefined
-      ? transcript
-      : transcript.slice(Math.max(0, transcript.length - options.maxTranscriptLines))
+  const transcript = options.transcript ?? renderTranscript(state, theme, width)
+  const totalTranscriptLines = transcript.length
+  let visibleTranscript = transcript
+  let scrollOffset = 0
+  let maxScrollOffset = 0
+  let viewportHeight = totalTranscriptLines
+
+  const available = options.maxTranscriptLines
+  if (available !== undefined && totalTranscriptLines > available) {
+    const reserve = Math.min(2, Math.max(0, available - 1))
+    const contentHeight = Math.max(1, available - reserve)
+    maxScrollOffset = Math.max(0, totalTranscriptLines - contentHeight)
+    const follow = options.follow ?? true
+    scrollOffset = follow
+      ? maxScrollOffset
+      : Math.max(
+          0,
+          Math.min(options.scrollOffset ?? maxScrollOffset, maxScrollOffset),
+        )
+    const end = Math.min(totalTranscriptLines, scrollOffset + contentHeight)
+    const above = scrollOffset
+    const below = totalTranscriptLines - end
+    const topHints: string[] = []
+    const bottomHints: string[] = []
+    if (above > 0 && reserve > 0) {
+      topHints.push(theme.tokens.muted(`↑ 还有 ${above} 行`))
+    }
+    if (below > 0 && topHints.length < reserve) {
+      bottomHints.push(theme.tokens.muted(`↓ 还有 ${below} 行`))
+    }
+    visibleTranscript = [
+      ...topHints,
+      ...transcript.slice(scrollOffset, end),
+      ...bottomHints,
+    ]
+    viewportHeight = contentHeight
+  }
 
   const inputLines = renderInput(input, theme, width)
   const cursor = inputCursorPosition(input, width)
@@ -157,6 +288,10 @@ export function renderFrame(
     inputLineStart,
     inputCursorLine: inputLineStart + cursor.line,
     inputCursorColumn: 4 + cursor.column,
+    totalTranscriptLines,
+    scrollOffset,
+    maxScrollOffset,
+    viewportHeight,
   }
 }
 
@@ -209,11 +344,14 @@ function renderAssistant(
   width: number,
 ): string[] {
   const body = renderMarkdownLite(text, theme, Math.max(1, width - 2))
-  return body.map((line, index) =>
-    index === 0
-      ? theme.tokens.text(`${SYMBOLS.assistant} `) + line
-      : '  ' + line,
-  )
+  return [
+    ...renderMascotBlock(theme, width),
+    ...body.map((line, index) =>
+      index === 0
+        ? theme.tokens.text(`${SYMBOLS.assistant} `) + line
+        : '  ' + line,
+    ),
+  ]
 }
 
 function renderTool(item: ToolItem, theme: Theme, width: number): string[] {
