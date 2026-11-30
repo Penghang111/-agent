@@ -11,9 +11,9 @@
 | 编号 | 指标 | 验收方式 | 当前值 | 状态 |
 | --- | --- | --- | --- | --- |
 | M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行（本轮未变）/ 上游 14,673 = 16.6%；src 总计 8,722 行（app 2,357 / plugins 2,534，其中 websearch 427、crawler 1,403） | 已达成 |
-| M-02 | 扩展成本 | 新增工具 / 爬虫需改几个文件 | 新增工具：1 个工具文件 + 1 处注册，agent-loop 0 改动；新增爬虫（D 阶段 books→quotes）：仅 1 个 recipe 文件，**已有代码 0 改动** | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 48/48 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 48 个（基线 4 个，+44；本轮 preset +1，工作区既有 TUI 改动 +2） | 已达成 |
+| M-02 | 扩展成本 | 新增工具 / 爬虫需改几个文件 | 新增工具：1 个工具文件 + 1 处注册，agent-loop 0 改动；新增爬虫（books→quotes→countries）：仅 1 个 recipe 文件，**已有代码 0 改动** | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 69/69 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 69 个（基线 4 个，+65；本轮 shell/file/ops +8） | 已达成 |
 | M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-19 自检通过：三份文档与代码一致（含 crawler 工具 / recipe #1、#2 / 测试 / 目录树） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
@@ -28,7 +28,7 @@
 | M1 | 精简：删 fork / request-header / surface / tool-history / seq-ranges / 权限体系 | 已完成 |
 | M2 | 对齐：补 3 个契约测试、清残留、文档与代码一致 | 已完成 |
 | M3 | 收尾：第四条终止条件（工具连续失败 N 次）+ seed/fork 残留 | 已完成（2026-11-12） |
-| M4 | 爬虫工具与配方 | 已完成（2026-11-19：4 个通用工具 + recipe #1 `recipes/books.json` + recipe #2 `recipes/quotes.json`；fixture 与真实单页输出均一致） |
+| M4 | 爬虫工具与配方 | 已完成（2026-11-19/23：4 个通用工具 + recipe #1 `books.json` + #2 `quotes.json` + #3 `countries.json`；#1/#2 fixture 与真实单页一致，#3 本地 fixture 通过、fetch_page 真实链路未验证） |
 | M5 | 交互式 CLI：app 层适配器装饰器 + 同一 Agent/Session 多轮对话 | 已完成（2026-11-16） |
 | M6 | 环境加载与 key 注入：内置 `--env-file-if-exists` + 启动校验 | 已完成（2026-11-16；真实 key 经 `chat:live` 验证；收口见 M9） |
 | M7 | DeepSeek provider 插件 + attachment 归位 `plugins/` | 已完成（2026-11-16） |
@@ -41,6 +41,10 @@
 | M14 | 爬虫 C 阶段：recipe #1 `books.json`（书名/价格/评分 → books.csv） | 已完成（2026-11-19；44/44，src 0 改动；fixture 与真实单页 CSV 字节一致） |
 | M15 | 爬虫 D 阶段：recipe #2 `quotes.json`（名言/作者/标签 → quotes.csv），验证「新增爬虫只加配置」 | 已完成（2026-11-19；45/45，已有代码 0 改动，配置文件 +1；fixture 与真实单页 CSV 字节一致） |
 | M16 | app preset：`presets/{types,default,index}` + `--preset`（默认 default） | 已完成（2026-11-23；48/48，core/crawler/websearch 工具源码 0 改动） |
+| M17 | 爬虫第 3 站：recipe #3 `countries.json`（250 行 → countries.csv） | 已完成（2026-11-23；54/54；已有代码 0 改动，配置文件 +1；真实 fetch_page 未验证） |
+| M18 | 独立 webfetch 工具：websearch URL → 正文提取，default preset 注册 | 已完成（2026-11-30；58/58；core/agent-loop/crawler/websearch 源码 0 改动） |
+| M19 | websearch 多 backend：DuckDuckGo HTML + 融合去重/容错 | 已完成（2026-11-30；61/61；core/agent-loop/webfetch/crawler 源码 0 改动） |
+| M20 | ops preset：shell（只读白名单）+ read_file/write_file（路径/敏感名/扩展名/上限） | 已完成（2026-11-30；69/69；default preset 未改，core/agent-loop 0 改动） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
@@ -65,12 +69,15 @@
 | R5 | 文档漂移 | 多份文档（`AGENTS.md` / `agent.md` / `README.md` / 台账）可能随代码变化而过期 | 每轮按 `AGENTS.md` 第 12 节做一致性自检，发现即改 |
 | R6 | 未完成能力 | 已实现 DeepSeek provider；OpenAI 等其他 provider 仍未接入 | 未知 provider 启动即提示「尚未实现」；新增 provider 走 `plugins/providers/<name>/`，不进 core |
 | R7 | 真实链路 | 已关闭：2026-11-16 使用真实 `DEEPSEEK_API_KEY` 运行 `npm run chat:live`，完成流式对话；同日再次以 websearch 场景复验 | 后续修改 provider 时按同法复验；汇报只贴实际输出，不编造，不打印 key |
-| R8 | 搜索范围 | 默认 `websearch` backend 仅覆盖 Hacker News 公开数据，不是通用网页搜索；Tavily / Serper 只预留 `SearchBackend` 接口 | 需要通用搜索时实现 `SearchBackend` 并通过 `createWebsearchPlugin({ backend })` 注入；key 从环境读取，工具不写死不打印 |
+| R8 | 搜索范围 | 默认组合为 Hacker News + DuckDuckGo HTML，仍不是完整通用网页搜索；Tavily / Serper 只预留 `SearchBackend` 接口 | 需要通用搜索时实现 `SearchBackend` 并通过 `createWebsearchPlugin({ backends })` 注入；key 从环境读取，工具不写死不打印 |
 | R9 | 搜索源频率 / ToS | HN Algolia 公开 API 有速率限制与使用条款；高频调用可能被限流或封禁 | 串行调用、最小间隔 1 秒、`limit` 上限 10；只查公开信息，不绕反爬、不碰登录态 |
 | R10 | 解析能力边界 | `parse_html` 是正则提取器，不支持后代/子代组合器、伪类、通配符和完整 DOM；嵌套同名标签只取第一个闭合 | 能力边界写入 description 与 `plugins/crawler/README.md`；复杂页面改用公开 API / 数据集，确需 DOM 时另加工具，不偷偷扩大 `parse_html` 语义 |
 | R11 | 本地文件写入 | `save_csv` 的 `path` 来自模型入参，可能覆盖调用方不期望的文件 | `cwd` 由宿主配置；配方使用固定输出目录；对外发送 / 删除 / 改权限仍需人工确认（AGENTS 第 7 节） |
 | R12 | fixture 越界 | `load_fixture` 若不做路径约束可能读到 fixtures 目录之外 | 已实现绝对路径拒绝 + `..` 越界拒绝 + 大小上限，并有离线测试覆盖 |
 | R13 | 配方执行 / 大结果传递 | 工具返回值只进入上下文，不能被下一次工具调用直接引用。真实 LLM 无法把 51KB HTML 原样再写进 `parse_html` 的 `html` 参数；本轮实测 DeepSeek 因此拒绝编造并停止 | 本轮用确定性 scripted 模型 + 真实 agent-loop 执行配方（模型负责选择工具，脚本书写结果搬运）；要让 LLM 独立跑大页面，后续需加“结果引用 / 管道”能力或宿主 recipe runner，不改现有 4 个工具 |
+| R14 | 目标站可达性 | `www.scrapethissite.com` 的 robots.txt 请求超时，`fetch_page` 连续 3 次 `fetch failed`；同环境 curl 可完整抓取 250 条页面 | 本轮用完整真实 HTML 存 fixture 验证选择器；真实 `fetch_page → CSV` 一致性未取得，后续网络可达时补验，不编造在线结果 |
+| R15 | 搜索源可达性 | DuckDuckGo HTML 端点（html/lite/www）在当前网络均超时；DDG fixture 为按已知结构构造的样本，不是真实录制 | 后端仍注册并容错：一个源失败时 aggregate 继续使用 HN 结果；真实 DDG 链路未验证，网络可达后补验 |
+| R16 | ops 执行面 | shell 白名单里的 `node` 与 `npm test` 仍可执行任意 JS/测试代码；路径/元字符限制不等于沙箱 | ops 不挂 default preset，仅在显式 `--preset ops` 使用；file 工具锁定项目根并拒绝敏感名；执行结果需人工复核 |
 
 2026-11-12 自检发现并修正：README 目录树漏列 `docs/` 与根目录文档；AGENTS 第 10 节对 `agent.md` 的描述已过期；session README 仍使用 `surface` 旧术语。
 2026-11-16 新增交互式 CLI 后，同步 AGENTS.md / README.md / agent.md 与台账，测试数更新为 9。
@@ -93,3 +100,11 @@
 2026-11-19 爬虫 D 阶段（recipe #2，一次性完成判定）：`https://quotes.toscrape.com/robots.txt` 返回 404（无规则），用 `fetch_page` 抓取首页 1 次（200，11,064 字节）存为 `fixtures/crawler/quotes-sample.html`；选择器全部复用现有语法：`span.text`、`small.author`、`meta.keywords@content`（标签按名言分组，逗号分隔），三列各 10 条。新增 `recipes/quotes.json` 与 `tests/plugins/crawler/quotes-recipe.spec.ts`；本地 fixture 走 agent-loop 通过后，再访问真实站点 1 次，两次 `quotes.csv` **字节完全一致**（首行 Albert Einstein，末行 Steve Martin）。**结论：新增第 2 个爬虫只新建 1 个配置文件 `recipes/quotes.json`，已有代码文件改动 0，crawler 工具 / core / `recipes/books.json` 均未触碰。** 全量 45/45，`npm run check && npm run build` 全绿。
 
 2026-11-23 preset：新增 `app/presets/{types,default,index}.ts`，default = websearch + crawler；runtime 改为按 preset 工具工厂注册，`--preset` 默认 default。只取官方 DSH「一份配置决定挂哪些能力」思想，不引入 Cordis/YAML/skills/persona；`persona`/`prompt` 仅预留未消费。实测 preset 下 load_fixture 读取 7042 字节 fixture、websearch 返回 hackernews 2 条；测试 48/48。
+
+2026-11-23 爬虫第 3 站（recipe #3 countries）：目标 `https://www.scrapethissite.com/pages/simple/`，字段 `.country-name` / `.country-capital` / `.country-population` / `.country-area`，四列各 250 条；新增 `recipes/countries.json`、`fixtures/crawler/countries-sample.html`（完整真实 GET，203,361 字节，250 个国家）与 `tests/plugins/crawler/countries-recipe.spec.ts`。scripted + 真实 agent-loop 离线跑通 `load_fixture → parse_html → save_csv`，CSV 251 行（首行 Andorra，末行 Zimbabwe），tool 配对与 turn/step 边界闭合。真实 `fetch_page` 连续 `fetch failed`（robots 也超时），在线 CSV 一致性**未取得/未验证**；本轮已有代码文件改动 0、配置文件 +1、fixture +1、测试 +1，全量 54/54。
+
+2026-11-30 webfetch：新增 `plugins/webfetch/{tool,index,README}.ts`，网络层直接复用 crawler `fetch_page`（超时/响应体上限/UA/ctx.signal 一致）；纯正则提取 title/正文，去除 script/style/nav/footer/header/aside/form，maxChars 默认 6000、硬上限默认 20000，截断置 truncated；default preset 仅加 1 行 webfetch 工厂注册。新增 `fixtures/webfetch/sample.html` 与 `tests/plugins/webfetch/tool.spec.ts` 4 个离线测试（提取、截断、file:// 报错、websearch→webfetch 端到端）；全量 58/58，未经真实网络验证。
+
+2026-11-30 websearch 多 backend：新增 `backends/duckduckgo.ts`（uddg 中转 URL 解码、纯正则解析）与 `backends/aggregate.ts`（顺序调用、URL 去重、source 标注、单后端失败容错、总数受 limit 限制）；`createWebsearchPlugin` 支持 `backends` 列表并保留单 `backend`，default preset 配 `[hackernews, duckduckgo]`；工具参数仍只有 query/limit，description 补“多来源按相关度合并、按 URL 去重”。DDG 端点不可达，新增 fixture 为已知结构构造、真实网络未验证；新增 3 个离线测试，全量 61/61。
+
+2026-11-30 shell/file/ops：新增 `plugins/shell`（execFile、shell:false、固定 cwd、git/npm/文件查看白名单、拒绝清单/元字符/绝对路径/..、8000 截断、10s 超时、ctx.signal）与 `plugins/file`（read_file/write_file，项目根锁定、扩展名白名单、敏感名拒绝、200KB/8000/20000 上限、父目录需存在）；新增 `app/presets/ops.ts` 并注册到 PRESETS，ops = shell + read_file + write_file；default preset 未改。新增 8 个离线测试，全量 69/69；core/agent-loop 0 改动。

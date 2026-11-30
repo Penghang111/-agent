@@ -15,28 +15,25 @@ Cordis / `agent.cordis.yml` / `preset.yml` / `skills/` / persona 插件 / 四种
 
 ## 当前 preset
 
-`default.ts` 复用现有插件工厂：
+| id | 工具 | 用途 |
+| --- | --- | --- |
+| `default` | websearch（HN + DuckDuckGo）、crawler、webfetch | 默认演示；不允许 shell/file |
+| `ops` | shell、read_file、write_file | 运维/配置：只读命令 + 受控读写项目文本 |
 
-```ts
-export const defaultPreset: Preset = {
-  id: 'default',
-  description: 'Websearch plus the general-purpose crawler tools.',
-  tools: [
-    () => createWebsearchPlugin(),
-    () => createCrawlerPlugin(),
-  ],
-}
-```
+`default.ts` 保持演示能力不变；`ops.ts` 单独挂载 shell/file，`default` 不包含它们。
 
 runtime 通过 `getPreset(config.preset ?? 'default')` 取 preset，然后逐个调用工厂并
-`register(tools)`。因此 websearch + crawler 的行为、工具名与 TUI 工具调用展示都不变。
+`register(tools)`。
 
-CLI 可选参数：
+CLI 切换方式：
 
 ```bash
 dsh --preset default
-npm run prompt -- --preset default "你好"
+dsh --preset ops
+npm run prompt -- --preset ops "查看 recipes/books.json 并说明结构"
 ```
+
+`ops` 的 `persona` / `prompt` 字段只是预设文案，当前 runtime 不消费。
 
 ## 新增一个 preset
 
@@ -62,5 +59,5 @@ export const researchPreset: Preset = {
 ## 边界
 
 - 不实现 seed / fork / 多 provider 选择；这些不属于 preset 的当前验收范围。
-- 不实现 persona / prompt 段；字段预留但不消费。
+- `persona` / `prompt` 字段已预留；runtime 当前不消费。
 - preset 不改变 Agent/Session/turn/step 语义，只决定工具注册集合。

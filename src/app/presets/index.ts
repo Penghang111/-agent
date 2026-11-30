@@ -6,10 +6,11 @@
  */
 
 import { defaultPreset } from './default'
+import { opsPreset } from './ops'
 import { DEFAULT_PRESET_ID } from './types'
 import type { Preset } from './types'
 
-const PRESETS: readonly Preset[] = [defaultPreset]
+const PRESETS: readonly Preset[] = [defaultPreset, opsPreset]
 
 /** Resolve a preset by id; throws a readable error for unknown ids. */
 export function getPreset(id: string = DEFAULT_PRESET_ID): Preset {
@@ -26,5 +27,5 @@ export function listPresets(): readonly Preset[] {
   return PRESETS
 }
 
-export { defaultPreset }
+export { defaultPreset, opsPreset }
 export * from './types'
