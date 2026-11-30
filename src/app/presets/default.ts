@@ -11,6 +11,7 @@ import {
   createHackerNewsBackend,
   createWebsearchPlugin,
 } from '../../plugins/websearch'
+import { createDeepSearchPlugin } from '../../plugins/deepsearch'
 import { createWebfetchPlugin } from '../../plugins/webfetch'
 import type { Preset } from './types'
 
@@ -24,5 +25,6 @@ export const defaultPreset: Preset = {
       }),
     () => createCrawlerPlugin(),
     () => createWebfetchPlugin(),
+    () => createDeepSearchPlugin(),
   ],
 }

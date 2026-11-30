@@ -15,6 +15,7 @@ const DEFAULT_TOOLS = [
   'save_csv',
   'load_fixture',
   'webfetch',
+  'deep_search',
 ]
 
 void test('ops preset has exactly shell/read_file/write_file; default stays isolated', () => {
