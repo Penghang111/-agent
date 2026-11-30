@@ -9,6 +9,20 @@ import { getMessageText, getToolResults } from '../../core/llm/message'
 import type { SessionEvent } from '../../core/session/types'
 
 export type ToolStatus = 'pending' | 'success' | 'error'
+export type TuiMode = 'chat' | 'session-picker'
+
+export interface SessionPickerItem {
+  readonly id: string
+  readonly title: string
+  readonly messageCount: number
+  readonly updatedAt: number
+}
+
+export interface SessionPickerState {
+  readonly items: readonly SessionPickerItem[]
+  readonly selectedIndex: number
+  readonly selectedId?: string
+}
 
 export interface UserItem {
   readonly kind: 'user'
@@ -61,6 +75,8 @@ export interface TuiMeta {
 }
 
 export interface TuiState {
+  readonly mode: TuiMode
+  readonly picker?: SessionPickerState
   readonly provider: string
   readonly model: string
   readonly traceSuffix: string
@@ -80,6 +96,7 @@ export interface TuiState {
 /** Initial state; `turn 0` and empty transcript show the startup area. */
 export function createInitialState(meta: TuiMeta): TuiState {
   return {
+    mode: 'chat',
     provider: meta.provider,
     model: meta.model,
     traceSuffix: meta.traceSuffix,
@@ -252,6 +269,91 @@ export function addNotice(state: TuiState, text: string): TuiState {
 /** Set the status-bar topic title. */
 export function setTopicTitle(state: TuiState, title: string): TuiState {
   return { ...state, topicTitle: title }
+}
+
+/** Open the session picker; chat items remain intact behind the picker. */
+export function openSessionPicker(
+  state: TuiState,
+  items: readonly SessionPickerItem[],
+  currentId?: string,
+): TuiState {
+  const currentIndex =
+    currentId === undefined
+      ? -1
+      : items.findIndex((item) => item.id === currentId)
+  const selectedIndex =
+    items.length === 0 ? 0 : currentIndex >= 0 ? currentIndex : 0
+  return {
+    ...state,
+    mode: 'session-picker',
+    picker: {
+      items: [...items],
+      selectedIndex,
+      ...(items[selectedIndex] === undefined
+        ? {}
+        : { selectedId: items[selectedIndex]?.id }),
+    },
+  }
+}
+
+/** Move the picker highlight by delta, clamped at both ends. */
+export function moveSessionPicker(state: TuiState, delta: number): TuiState {
+  if (state.mode !== 'session-picker' || state.picker === undefined) return state
+  const { items, selectedIndex } = state.picker
+  if (items.length === 0) return state
+  const nextIndex = Math.max(
+    0,
+    Math.min(selectedIndex + Math.trunc(delta), items.length - 1),
+  )
+  return {
+    ...state,
+    picker: {
+      ...state.picker,
+      selectedIndex: nextIndex,
+      selectedId: items[nextIndex]?.id,
+    },
+  }
+}
+
+/** Move the picker highlight directly to an index. */
+export function setSessionPickerIndex(state: TuiState, index: number): TuiState {
+  if (state.mode !== 'session-picker' || state.picker === undefined) return state
+  const { items } = state.picker
+  if (items.length === 0) return state
+  const nextIndex = Math.max(0, Math.min(Math.trunc(index), items.length - 1))
+  return {
+    ...state,
+    picker: {
+      ...state.picker,
+      selectedIndex: nextIndex,
+      selectedId: items[nextIndex]?.id,
+    },
+  }
+}
+
+export function closeSessionPicker(state: TuiState): TuiState {
+  const { picker: _picker, ...rest } = state
+  return { ...rest, mode: 'chat' }
+}
+
+export type SessionPickerExit = 'select' | 'new' | 'cancel'
+
+export interface SessionPickerResolution {
+  readonly state: TuiState
+  readonly selectedId?: string
+}
+
+/** Close the picker and report the selected topic for Enter actions. */
+export function resolveSessionPicker(
+  state: TuiState,
+  exit: SessionPickerExit,
+): SessionPickerResolution {
+  const selectedId =
+    exit === 'select' ? state.picker?.items[state.picker.selectedIndex]?.id : undefined
+  return {
+    state: closeSessionPicker(state),
+    ...(selectedId === undefined ? {} : { selectedId }),
+  }
 }
 
 function push(state: TuiState, item: TranscriptItem): TuiState {

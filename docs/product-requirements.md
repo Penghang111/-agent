@@ -12,8 +12,8 @@
 | --- | --- | --- | --- | --- |
 | M-01 | 核心源码规模 | 与上游 `packages/core` 对比 | 核心 2,438 行（本轮未变）/ 上游 14,673 = 16.6%；src 总计 8,722 行（app 2,357 / plugins 2,534，其中 websearch 427、crawler 1,403） | 已达成 |
 | M-02 | 扩展成本 | 新增工具 / 爬虫需改几个文件 | 新增工具：1 个工具文件 + 1 处注册，agent-loop 0 改动；新增爬虫（books→quotes→countries）：仅 1 个 recipe 文件，**已有代码 0 改动** | 已达成 |
-| M-03 | 离线可复现 | 测试与 demo 是否联网 | 79/79 测试 + demo + CLI 全离线，无 API key | 已达成 |
-| M-04 | 测试覆盖 | 契约测试数量 | 79 个（基线 4 个，+75；本轮 deep_search +5） | 已达成 |
+| M-03 | 离线可复现 | 测试与 demo 是否联网 | 83/83 测试 + demo + CLI 全离线，无 API key | 已达成 |
+| M-04 | 测试覆盖 | 契约测试数量 | 83 个（基线 4 个，+79；本轮 picker +4） | 已达成 |
 | M-05 | 文档一致性 | `AGENTS.md` / `agent.md` / `README.md` 与代码是否一致 | 2026-11-19 自检通过：三份文档与代码一致（含 crawler 工具 / recipe #1、#2 / 测试 / 目录树） | 已达成 |
 | M-06 | 效率：LLM 调用次数 | 同一 demo 改前改后 | 2 次（demo，2 个 step）；改前可比数据未取得 | 未取得 |
 | M-07 | 效率：总 token | usage 统计 | 未取得（Scripted 适配器不提供 usage） | 未取得 |
@@ -47,6 +47,7 @@
 | M20 | ops preset：shell（只读白名单）+ read_file/write_file（路径/敏感名/扩展名/上限） | 已完成（2026-11-30；69/69；default preset 未改，core/agent-loop 0 改动） |
 | M21 | TUI 多话题会话：`.sessions` 持久化 messages + core events，/new /list /switch /close /title | 已完成（2026-11-30；74/74；core/agent-loop/preset/工具 0 改动） |
 | M22 | deep_search：websearch → 逐条 webfetch 正文，带双层字符上限与单条容错 | 已完成（2026-11-30；79/79；websearch/webfetch/crawler/core 0 改动） |
+| M23 | TUI 会话选择器：Tab 弹出、↑↓/Enter/Esc/N/1-9，历史完整恢复 | 已完成（2026-11-30；83/83；core/agent-loop/preset/default/session.ts 0 改动） |
 
 > 口径说明：M6 仍指环境加载 / key 注入；本轮要求的「websearch 工具 + CLI + 真实 provider」收口记为 M9。
 
@@ -116,3 +117,5 @@
 2026-11-30 TUI 多话题：新增 `app/tui/session.ts`，`.sessions/<id>.json` 原子持久化 UI messages 与 core Session events；启动载入最近话题，支持 `/new` `/list` `/switch <id>` `/close` `/title <文字>`，状态栏显示 `话题 <title> · N 条`。切换时用 events seed 新 runtime，旧话题模型上下文可恢复；default preset/tool/core/agent-loop 0 改动。实测两话题落盘、重启自动载入、切回后 scripted 上下文从 1 条变 2 条；新增 5 个 session 测试，全量 74/74。
 
 2026-11-30 deep_search：新增 `plugins/deepsearch/{tool,index,README}`，直接复用 websearch/webfetch ToolDefinition（不复制 HTTP/正文提取）；limit 默认 3/上限 5、perResultChars 3000/6000、maxTotalChars 15000/20000；单 URL 失败入 warnings，总量达上限截断最后一条并停止。default preset 仅 +1 import/+1 工厂项；websearch/webfetch/crawler/core/agent-loop 0 改动。5 个 fake 离线测试通过，全量 79/79；真实网页正文未验证（R18）。
+
+2026-11-30 TUI 会话选择器：Tab（原未占用）打开 picker，↑↓ 移动不越界，Enter 切换并恢复完整历史（messages + core events），Esc 取消并恢复输入草稿，N 新建，1-9 直选；/list /switch 保留为兜底。view 在会话区渲染“历史会话”列表（标题 · 条数 · 时间、› 高亮、底部键位提示），不改变四区骨架、噜噜、tool trace/scrollback。新增 4 个 picker 测试，全量 83/83；session.ts 存储逻辑未改。

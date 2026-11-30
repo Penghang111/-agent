@@ -15,13 +15,18 @@ import {
   addNotice,
   applyDelta,
   applySessionEvent,
+  closeSessionPicker,
   createInitialState,
   createScrollState,
   markError,
+  moveSessionPicker,
+  openSessionPicker,
+  resolveSessionPicker,
   scrollPage,
   scrollToBottom,
   scrollToTop,
   setBusy,
+  setSessionPickerIndex,
   setTopicTitle,
   syncScroll,
 } from './state'
@@ -253,6 +258,69 @@ export async function startTui(
   const formatTime = (value: number): string =>
     new Date(value).toISOString().replace('T', ' ').slice(0, 19)
 
+  let pickerDraft = ''
+
+  const openPicker = (): void => {
+    if (shuttingDown || state.busy || editorBusy) return
+    if (state.mode === 'session-picker') return
+    const items = sessions.list()
+    pickerDraft = editor.getText()
+    state = openSessionPicker(state, items, sessions.current?.id)
+    editor.setPickerMode(true)
+    editor.clear()
+    render()
+  }
+
+  const cancelPicker = (): void => {
+    if (state.mode !== 'session-picker') return
+    state = closeSessionPicker(state)
+    editor.setPickerMode(false)
+    if (pickerDraft.length > 0) editor.setInputText(pickerDraft)
+    pickerDraft = ''
+    render()
+  }
+
+  const selectPicker = (): void => {
+    if (state.mode !== 'session-picker') return
+    persistCurrent()
+    const resolution = resolveSessionPicker(state, 'select')
+    state = resolution.state
+    editor.setPickerMode(false)
+    editor.clear()
+    pickerDraft = ''
+    if (resolution.selectedId === undefined) {
+      render()
+      return
+    }
+    try {
+      const stored = sessions.switch(resolution.selectedId)
+      applyTopic(stored)
+    } catch (error) {
+      showNotice(`切换话题失败：${errorMessage(error)}`)
+    }
+  }
+
+  const newTopicFromPicker = (): void => {
+    if (state.mode !== 'session-picker') return
+    persistCurrent()
+    state = resolveSessionPicker(state, 'new').state
+    editor.setPickerMode(false)
+    editor.clear()
+    pickerDraft = ''
+    try {
+      const created = sessions.create()
+      applyTopic(created)
+    } catch (error) {
+      showNotice(`新建话题失败：${errorMessage(error)}`)
+    }
+  }
+
+  const selectPickerIndex = (index: number): void => {
+    if (state.mode !== 'session-picker') return
+    state = setSessionPickerIndex(state, index)
+    selectPicker()
+  }
+
   const newTopic = (): void => {
     persistCurrent()
     try {
@@ -477,6 +545,15 @@ export async function startTui(
       onCancel: () => shutdown(130, true),
       onExit: () => shutdown(0, false),
       onChange: render,
+      onOpenPicker: openPicker,
+      onPickerMove: (delta) => {
+        state = moveSessionPicker(state, delta)
+        render()
+      },
+      onPickerSelect: selectPicker,
+      onPickerCancel: cancelPicker,
+      onPickerNew: newTopicFromPicker,
+      onPickerSelectIndex: selectPickerIndex,
       onScroll: handleScroll,
     },
   })

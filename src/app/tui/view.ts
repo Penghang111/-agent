@@ -5,7 +5,12 @@
  * Frame; `tui/index.ts` performs the actual terminal writes.
  */
 
-import type { TuiState, TranscriptItem, ToolItem } from './state'
+import type {
+  SessionPickerState,
+  TuiState,
+  TranscriptItem,
+  ToolItem,
+} from './state'
 import { stripAnsi } from './theme'
 import type { Theme, WelcomeColor } from './theme'
 
@@ -106,7 +111,7 @@ const MASCOT_STYLES: Readonly<Record<string, MascotStyle>> = {
 }
 
 const SHORTCUTS =
-  'Enter 发送 · Shift+Enter 换行 · 滚轮/Shift+↑↓ · PgUp/PgDn 翻页 · Home/End 顶底 · /exit/Ctrl+C'
+  'Enter 发送 · Shift+Enter 换行 · Tab 会话 · 滚轮/Shift+↑↓ · PgUp/PgDn · Home/End · /exit/Ctrl+C'
 
 export function renderStatusBar(state: TuiState, theme: Theme, width: number): string {
   const trace = state.traceSuffix.length > 0 ? state.traceSuffix : '-'
@@ -177,6 +182,67 @@ export function renderMascot(theme: Theme): string[] {
   })
 }
 
+/** Render the modal session picker inside the session area. */
+export function renderSessionPicker(
+  picker: SessionPickerState,
+  theme: Theme,
+  width: number,
+  maxLines?: number,
+): string[] {
+  const contentWidth = Math.max(1, width - 4)
+  const available =
+    maxLines === undefined ? Number.POSITIVE_INFINITY : Math.max(1, Math.trunc(maxLines))
+  const lines = [theme.tokens.accent('历史会话')]
+  const hint = theme.tokens.muted(
+    '↑↓ 选择  Enter 进入  N 新建  Esc 返回',
+  )
+  const budget = Math.max(0, available - 2)
+  const items = picker.items
+  const selectedIndex = Math.max(
+    0,
+    Math.min(picker.selectedIndex, Math.max(0, items.length - 1)),
+  )
+
+  if (budget > 0) {
+    if (items.length === 0) {
+      lines.push('  ' + theme.tokens.muted('暂无历史会话'))
+    } else {
+      const start =
+        items.length <= budget
+          ? 0
+          : Math.max(
+              0,
+              Math.min(
+                selectedIndex - Math.floor((budget - 1) / 2),
+                items.length - budget,
+              ),
+            )
+      for (let index = start; index < Math.min(items.length, start + budget); index += 1) {
+        const item = items[index]
+        if (item === undefined) continue
+        const selected = index === selectedIndex
+        const marker = selected
+          ? theme.tokens.accent('› ')
+          : '  '
+        const title = selected
+          ? theme.tokens.accent(item.title)
+          : theme.tokens.text(item.title)
+        const meta = theme.tokens.muted(
+          ` · ${item.messageCount} 条 · ${formatPickerTime(item.updatedAt)}`,
+        )
+        lines.push(marker + title + meta)
+      }
+    }
+  }
+
+  lines.push(hint)
+  return lines.slice(0, available).map((line) => truncateVisible(line, contentWidth))
+}
+
+function formatPickerTime(value: number): string {
+  return new Date(value).toISOString().replace('T', ' ').slice(0, 16)
+}
+
 export function renderTranscript(state: TuiState, theme: Theme, width: number): string[] {
   const contentWidth = Math.max(1, width - 4)
   const lines: string[] = []
@@ -232,7 +298,15 @@ export function renderFrame(
     theme.tokens.border(left + SYMBOLS.horizontal.repeat(width - 2) + right)
   const box = (value: string): string => contentLine(value, theme, width)
 
-  const transcript = options.transcript ?? renderTranscript(state, theme, width)
+  const pickerMode = state.mode === 'session-picker' && state.picker !== undefined
+  const transcript = pickerMode
+    ? renderSessionPicker(
+        state.picker as SessionPickerState,
+        theme,
+        width,
+        options.maxTranscriptLines,
+      )
+    : options.transcript ?? renderTranscript(state, theme, width)
   const totalTranscriptLines = transcript.length
   let visibleTranscript = transcript
   let scrollOffset = 0
@@ -240,7 +314,7 @@ export function renderFrame(
   let viewportHeight = totalTranscriptLines
 
   const available = options.maxTranscriptLines
-  if (available !== undefined && totalTranscriptLines > available) {
+  if (!pickerMode && available !== undefined && totalTranscriptLines > available) {
     const reserve = Math.min(2, Math.max(0, available - 1))
     const contentHeight = Math.max(1, available - reserve)
     maxScrollOffset = Math.max(0, totalTranscriptLines - contentHeight)

@@ -13,6 +13,12 @@ export interface EditorHandlers {
   onCancel(): void
   onExit(): void
   onChange?(): void
+  onOpenPicker?(): void
+  onPickerMove?(delta: number): void
+  onPickerSelect?(): void
+  onPickerCancel?(): void
+  onPickerNew?(): void
+  onPickerSelectIndex?(index: number): void
   onScroll?(
     action:
       | 'line-up'
@@ -88,6 +94,7 @@ export class TuiEditor {
   private busy = false
   private started = false
   private mouseEnabled = false
+  private pickerMode = false
   private pending = ''
   private escapeTimer: NodeJS.Timeout | undefined
 
@@ -136,6 +143,17 @@ export class TuiEditor {
 
   setBusy(value: boolean): void {
     this.busy = value
+  }
+
+  setPickerMode(value: boolean): void {
+    this.pickerMode = value
+    this.pending = ''
+    this.clearEscapeTimer()
+  }
+
+  /** Replace the input text (used to restore a draft after the picker). */
+  setInputText(value: string): void {
+    this.setText(value)
   }
 
   getText(): string {
@@ -283,6 +301,11 @@ export class TuiEditor {
   }
 
   private applyKey(sequence: string): void {
+    if (this.pickerMode) {
+      if (sequence === '\x1b[A') this.handlers.onPickerMove?.(-1)
+      else if (sequence === '\x1b[B') this.handlers.onPickerMove?.(1)
+      return
+    }
     if (this.busy && !isScrollKey(sequence)) return
 
     if (SHIFT_ENTER.includes(sequence)) {
@@ -334,6 +357,16 @@ export class TuiEditor {
   }
 
   private applyChar(char: string): void {
+    if (this.pickerMode) {
+      if (char === '\r' || char === '\n') {
+        this.handlers.onPickerSelect?.()
+      } else if (char === 'n' || char === 'N') {
+        this.handlers.onPickerNew?.()
+      } else if (char >= '1' && char <= '9') {
+        this.handlers.onPickerSelectIndex?.(Number(char) - 1)
+      }
+      return
+    }
     if (this.busy) return
     switch (char) {
       case '\x03':
@@ -359,6 +392,7 @@ export class TuiEditor {
         this.changed()
         return
       case '\t':
+        this.handlers.onOpenPicker?.()
         return
       default:
         this.insert(char)
@@ -366,6 +400,10 @@ export class TuiEditor {
   }
 
   private applyLoneEscape(): void {
+    if (this.pickerMode) {
+      this.handlers.onPickerCancel?.()
+      return
+    }
     if (this.chars.length > 0) {
       this.chars = []
       this.cursor = 0
