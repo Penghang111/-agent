@@ -25,6 +25,7 @@ import type { LlmRequest, SessionEvent } from '../../src/index'
 import {
   BENCH_FORCE_ANSWER_AFTER,
   collectBenchOutputs,
+  compositeSloganPlan,
   formatBenchResult,
   isBenchInvocation,
   parseBenchArgs,
@@ -399,6 +400,17 @@ void test('bench outputs include only readable files written by successful tools
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+void test('compositeSloganPlan splits quoted multi-part phrases only', () => {
+  const plan = compositeSloganPlan('"喝大水 练薄肌 睡大觉" 这个网络观点最早提出者的学历')
+  assert.ok(plan?.includes('喝大水 / 练薄肌 / 睡大觉'))
+  assert.ok(plan?.includes('首次提出'))
+  assert.equal(
+    compositeSloganPlan('截止到 2026年12月9日，知乎大v赵泠共计回答多少个问题？'),
+    undefined,
+  )
+  assert.equal(compositeSloganPlan('"单一说法" 的出处'), undefined)
 })
 
 void test('answer guard drops tools and forces a final answer after the configured calls', async () => {

@@ -155,6 +155,31 @@ function archivePreviousTraces(): void {
  * Diagnostics go to stderr; stdout receives only the result block. The
  * temporary key is never printed and is redacted from trace/answer text.
  */
+/**
+ * Prepend an explicit execution plan for quoted multi-part slogans.
+ *
+ * System-prompt bullets are easy to skip; a plan at the start of the user
+ * prompt forces the model to compare each component's first-appearance date
+ * before naming a person. The plan is derived only from the question syntax.
+ */
+export function compositeSloganPlan(prompt: string): string | undefined {
+  const quoted = prompt.match(/[“"]([^”"]{4,60})[”"]/)
+  if (quoted === null) return undefined
+  const parts = quoted[1]
+    .trim()
+    .split(/[\s、,，;；/]+/)
+    .filter((part) => part.length > 0)
+  if (parts.length < 2) return undefined
+  return (
+    '[组合口号题执行顺序]\n' +
+    `引号内短语可拆为 ${parts.length} 个部分：${parts.join(' / ')}。\n` +
+    '1. 每个部分各用一次 websearch 查“部分 + 首次提出 时间 提出者”。\n' +
+    '2. 比较各组成部分的最早时间，按时间最早者确定人物。\n' +
+    '3. 不要因为某篇文章把整套口号归给某人就直接采用；先完成时间比较。\n' +
+    '4. 确定人物后，再用“人物 + 网名/账号 + 题目要求的字段”检索。'
+  )
+}
+
 export async function runBench(
   argv: readonly string[],
   options: BenchRunOptions = {},
@@ -228,7 +253,10 @@ export async function runBench(
   let status: string
   let answer = ''
   try {
-    const result = await runtime.agent.run(prepared.prompt)
+    const plan = compositeSloganPlan(prepared.prompt)
+    const taskPrompt =
+      plan === undefined ? prepared.prompt : `${plan}\n\n${prepared.prompt}`
+    const result = await runtime.agent.run(taskPrompt)
     status = result.status
     answer = sanitizeAnswer(result.response, args.apiKey)
   } catch (error) {
