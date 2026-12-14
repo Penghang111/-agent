@@ -1,0 +1,150 @@
+/**
+ * Harness Bench preset: a deliberately small tool surface for one task.
+ *
+ * Runner starts each task in an isolated temporary working directory. Bench
+ * tasks are time- and token-bounded, so this preset exposes only:
+ *   - websearch (Tavily/360, 3 results, 5s per backend)
+ *   - deep_search (2 pages, 2000 chars each, 6000 total)
+ *   - webfetch (4000 chars, 6s timeout)
+ *   - write_file (answer files in the task cwd)
+ *
+ * Raw crawler tools, read_file, DuckDuckGo and Hacker News are intentionally
+ * absent: their descriptions and large outputs increase every step's context
+ * without helping the Chinese web-search tasks.
+ */
+
+import type { ToolDefinition } from '../../core/tools'
+import { createDeepSearchPlugin } from '../../plugins/deepsearch'
+import { createWriteFileTool } from '../../plugins/file'
+import {
+  createSo360Backend,
+  createTavilyBackend,
+  createWebsearchPlugin,
+} from '../../plugins/websearch'
+import { createWebfetchPlugin } from '../../plugins/webfetch'
+import type { Preset, ToolPlugin } from './types'
+
+export const BENCH_PRESET_ID = 'bench'
+
+/** Research-tool calls allowed per task; write_file is not counted. */
+export const BENCH_TOOL_BUDGET = 5
+
+/** Count registry-level research calls and refuse calls past the budget. */
+function withToolBudget(
+  tool: ToolDefinition,
+  state: { used: number },
+  max: number,
+): ToolDefinition {
+  return {
+    ...tool,
+    async execute(input, context) {
+      state.used += 1
+      if (state.used > max) {
+        throw new Error(
+          `工具调用预算已用完（最多 ${max} 次），请立即根据已有结果作答，不要再调用工具。`,
+        )
+      }
+      return tool.execute(input, context)
+    },
+  }
+}
+
+export const BENCH_WEBSEARCH_LIMIT = 3
+export const BENCH_BACKEND_TIMEOUT_MS = 5_000
+export const BENCH_TAVILY_MAX_CONTENT_CHARS = 1_200
+export const BENCH_DEEP_SEARCH_LIMIT = 2
+export const BENCH_DEEP_SEARCH_PER_RESULT_CHARS = 1_500
+export const BENCH_DEEP_SEARCH_MAX_TOTAL_CHARS = 4_000
+export const BENCH_WEBFETCH_MAX_CHARS = 3_000
+export const BENCH_WEBFETCH_MAX_CHARS_LIMIT = 5_000
+export const BENCH_WEBFETCH_TIMEOUT_MS = 6_000
+export const BENCH_WEBFETCH_MAX_RESPONSE_BYTES = 200_000
+
+/** Text-ish extensions accepted for benchmark answer files. */
+export const BENCH_FILE_EXTENSIONS: readonly string[] = [
+  '.txt',
+  '.md',
+  '.json',
+  '.csv',
+  '.tsv',
+  '.html',
+  '.htm',
+  '.xml',
+  '.yml',
+  '.yaml',
+  '.ts',
+  '.js',
+  '.py',
+  '.log',
+  '.svg',
+]
+
+export const benchPreset: Preset = {
+  id: BENCH_PRESET_ID,
+  description:
+    'Harness Bench: bounded websearch/deep_search/webfetch plus cwd-scoped write_file.',
+  tools: [
+    () => createBenchSearchPlugin(),
+    () => createBenchWritePlugin(),
+  ],
+}
+
+/**
+ * Share bounded websearch + webfetch instances with deep_search so all three
+ * tools use exactly the same network limits and result sizes.
+ */
+function createBenchSearchPlugin(): ToolPlugin {
+  const webfetch = createWebfetchPlugin({
+    maxChars: BENCH_WEBFETCH_MAX_CHARS,
+    maxCharsLimit: BENCH_WEBFETCH_MAX_CHARS_LIMIT,
+    timeoutMs: BENCH_WEBFETCH_TIMEOUT_MS,
+    maxResponseBytes: BENCH_WEBFETCH_MAX_RESPONSE_BYTES,
+  }).tool
+  const websearch = createWebsearchPlugin({
+    backends: [
+      createTavilyBackend({
+        maxContentChars: BENCH_TAVILY_MAX_CONTENT_CHARS,
+        includeAnswer: true,
+      }),
+      createSo360Backend(),
+    ],
+    defaultLimit: BENCH_WEBSEARCH_LIMIT,
+    maxLimit: BENCH_WEBSEARCH_LIMIT,
+    backendTimeoutMs: BENCH_BACKEND_TIMEOUT_MS,
+  }).tool
+  const deepSearch = createDeepSearchPlugin({
+    websearch,
+    webfetch,
+    defaultLimit: BENCH_DEEP_SEARCH_LIMIT,
+    defaultPerResultChars: BENCH_DEEP_SEARCH_PER_RESULT_CHARS,
+    defaultMaxTotalChars: BENCH_DEEP_SEARCH_MAX_TOTAL_CHARS,
+  }).tool
+
+  const budget = { used: 0 }
+  const budgeted = [
+    withToolBudget(websearch, budget, BENCH_TOOL_BUDGET),
+    withToolBudget(deepSearch, budget, BENCH_TOOL_BUDGET),
+    withToolBudget(webfetch, budget, BENCH_TOOL_BUDGET),
+  ]
+
+  return {
+    register(registry) {
+      const disposers = budgeted.map((tool) => registry.register(tool))
+      return () => {
+        for (const dispose of [...disposers].reverse()) dispose()
+      }
+    },
+  }
+}
+
+function createBenchWritePlugin(): ToolPlugin {
+  const writeFile = createWriteFileTool({
+    rootDir: process.cwd(),
+    allowedExtensions: BENCH_FILE_EXTENSIONS,
+  })
+  return {
+    register(registry) {
+      return registry.register(writeFile)
+    },
+  }
+}

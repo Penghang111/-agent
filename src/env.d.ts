@@ -13,6 +13,13 @@ declare global {
       readonly DEEPSEEK_MODEL?: string
       readonly DEEPSEEK_BASE_URL?: string
       readonly OPENAI_API_KEY?: string
+      readonly TAVILY_API_KEY?: string
+      /** Optional Harness Bench model override; normal runs use GET /models. */
+      readonly DSH_BENCH_MODEL?: string
+      /** Set to "1" to write per-task bench timing logs to stderr-adjacent JSONL. */
+      readonly DSH_BENCH_DEBUG?: string
+      /** Directory for bench debug logs; defaults to the task working directory. */
+      readonly DSH_BENCH_DEBUG_DIR?: string
     }
   }
 }

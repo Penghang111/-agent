@@ -6,9 +6,11 @@
  */
 
 export {
+  buildUserContent,
   createDeepSeekAdapter,
   DEFAULT_DEEPSEEK_BASE_URL,
   DEFAULT_DEEPSEEK_MODEL,
+  parseCompletionResponse,
 } from './adapter'
 export type { DeepSeekAdapterOptions } from './adapter'
 export {

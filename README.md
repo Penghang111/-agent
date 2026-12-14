@@ -30,8 +30,9 @@ agent-harness/
 │   │   ├── prompt.ts           # 单次 prompt 执行
 │   │   ├── trace.ts            # JSONL trace（.dsh/traces）
 │   │   ├── llm-observe.ts      # 流式观察装饰器
+│   │   ├── bench/              # Harness Bench：参数/轨迹/结果/无头执行
 │   │   ├── tui/                # 四区终端 UI（state/view/theme/editor）
-│   │   ├── presets/            # 能力 preset（default = websearch + crawler）
+│   │   ├── presets/            # 能力 preset（default / ops / bench）
 │   │   └── README.md           # app 层职责与依赖方向
 │   ├── plugins/
 │   │   ├── attachment/         # 内存附件
@@ -52,12 +53,15 @@ agent-harness/
 │   ├── index.ts                # 公共导出
 │   ├── demo.ts                 # 离线端到端示例
 │   └── main.ts                 # CLI 薄入口（只调用 app main）
-├── dsh                         # 本地启动脚本
+├── dsh                         # 本地启动脚本；保持 cwd，可直接给 Harness Bench 调用
 ├── docs/
 │   ├── product-requirements.md # 产品需求与验收台账
 │   ├── tui-style.md            # TUI 风格规范
 │   └── websearch.md            # websearch 能力/配置/后端接入
 ├── tests/
+│   ├── app/
+│   │   ├── bench.spec.ts       # bench 参数/轨迹/产物/无头端到端（离线）
+│   │   └── presets/            # default / ops / bench capability 断言
 │   └── plugins/
 │       ├── websearch/          # tool.spec.ts + backends.spec.ts
 │       └── crawler/            # 4 个工具 + 端到端 + books recipe .spec.ts
@@ -108,6 +112,42 @@ npm run chat:live
 `src/plugins/providers/deepseek/` 的真实 SSE 适配器，默认 `deepseek-chat`；
 详见该目录的 README。
 
+### 接入 Harness Bench
+
+`dsh` 已支持 Runner 的固定调用协议：
+
+```bash
+dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
+```
+
+该模式无 TUI、不读 stdin、不要求人工确认；启动后领取一道题、自动完成后退出。行为如下：
+
+- 模型地址按 OpenAI 兼容协议请求 `<baseurl>/chat/completions`，凭据只走
+  `Authorization: Bearer`，不写日志、不打印；
+- 模型名优先取 `DSH_BENCH_MODEL`，否则尝试 `GET <baseurl>/models` 取第一个；
+  两者都没有时使用 `default`（平台代理若固定模型会忽略该字段）；
+- 提示词里的 Markdown 图片附件先做一次非流式视觉预处理：提取可见文字、人物/作品/
+  梗图出处、日期和 3 条搜索词；主循环随后只带文本走流式，避免每步重复发送图片；
+- bench 主循环固定 `temperature: 0`；题目问“最早/首次”时要求按可核实时间排序，
+  避免在多个相关人物之间摇摆；第 8 次模型调用起自动去掉工具、强制两行作答，
+  防止 `maxSteps` 耗尽后没有答案；
+- 使用 `bench` preset：websearch（Tavily/360，默认且**硬上限 3 条**、单后端 5s；
+  Tavily 正文 1200 字、自动摘要仅作线索）、deep_search（2 页、每页 1500 字、总 4000）、
+  webfetch（3000 字、6s）和锁定当前工作目录的 `write_file`；不挂 crawler/read_file/DDG/HN；
+- `dsh` 会加载仓库 `.env`，因此 bench 可使用本机 `TAVILY_API_KEY`；模型临时凭据仍只
+  从 `--key` 传入；
+- 在**当前工作目录**写 `dsh_trace_<timestamp>_<pid>.jsonl`（每题一个，便于跑后逐题分析），并只在 stdout 输出一组
+  `<hb_result>{answer,outputs,trace}</hb_result>`，成功退出码 0，失败非 0；
+- `dsh` 脚本不再 `cd` 到仓库目录，因此 Runner 的每题临时工作目录就是答案目录；
+  通过 PATH 或符号链接调用也能回到仓库加载 `ts-node`。
+
+Runner 首次跑分命令（登录需要参赛者自己的私有 User ID，本项目不代填）：
+
+```bash
+harness-bench login https://bench.ainami.tech:3071
+harness-bench run --data-id websearch-bench@v1 -- dsh
+```
+
 `check` 已包含 typecheck、测试和 demo；`build` 先清空 `dist/` 再产出，避免陈旧产物。`npm run chat` / `./dsh`
 启动四区 TUI，默认使用离线 Scripted 适配器，输入 `/exit` 或 Ctrl+D 退出，Ctrl+C 取消当前轮（退出码 130）。
 非 TTY 输入会自动回退为纯文本循环。
@@ -122,7 +162,7 @@ npm run chat:live
 4. 第二轮模型请求从事件日志推导出工具结果；
 5. 最终回复写入 `assistant/message` 并由 `turn/end` 关闭。
 
-`npm run check` 会先做严格类型检查，再执行 48 个离线契约测试和示例；全部通过后再运行
+`npm run check` 会先做严格类型检查，再执行 99 个离线契约测试和示例；全部通过后再运行
 `npm run build`。
 
 ## 核心数据流
@@ -204,8 +244,13 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/app/tui/editor.ts` | raw mode 多行输入、Shift+Enter、上下历史、Ctrl+C / Ctrl+D / Esc。 |
 | `src/app/presets/types.ts` | `Preset` / `ToolPluginFactory`；`persona`/`prompt` 预留未消费。 |
 | `src/app/presets/default.ts` | default preset：websearch + crawler 工具工厂。 |
-| `src/app/presets/index.ts` | `getPreset(id)` / `listPresets()`；默认 default。 |
+| `src/app/presets/bench.ts` | bench preset：搜索/抓取 + cwd 作用域文件工具，供 Harness Bench 使用。 |
+| `src/app/presets/index.ts` | `getPreset(id)` / `listPresets()`；default / ops / bench。 |
 | `src/app/presets/README.md` | preset 概念、与 DSH/Cordis 的边界、新增 preset 步骤。 |
+| `src/app/bench/args.ts` | Runner 六参数解析：`--baseurl` / `--key` / `prompt`，错误不回显 key。 |
+| `src/app/bench/trace.ts` | 从 session 事件投影 bench JSONL：system turn 0、tool call/result 合并、key 脱敏。 |
+| `src/app/bench/result.ts` | 收集 `write_file` / `save_csv` 产物并格式化唯一 `<hb_result>` 块。 |
+| `src/app/bench/index.ts` | 无头执行：模型发现、bench preset、写轨迹、输出结果与退出码。 |
 | `src/app/config.ts` | `parseArgs()` 纯解析 + provider 白名单 / 缺 key / `--config` 校验。 |
 | `src/app/runtime.ts` | `createRuntime()`：Agent/Session/tools/LLM 装配，暴露 `cancel` / `whenIdle` / `lastError`。 |
 | `src/app/prompt.ts` | `runOnce()`：单次执行，正文写 stdout，错误写 stderr。 |
@@ -216,6 +261,7 @@ Agent 层只保留三件事：两个队列、一个 driver、把 turn 交给 Age
 | `src/tests/runtime.test.ts` | 8 个契约测试：工具循环、队列、取消、repair、边界闭合、重放一致性、新工具零改 agent-loop、工具连续失败上限。 |
 | `src/tests/cli.test.ts` | CLI 离线冒烟测试：两轮上下文与事件边界闭合。 |
 | `src/tests/deepseek-sse.test.ts` | DeepSeek SSE 离线测试：录制样本映射、分片一致性、缺 key 报错。 |
+| `tests/app/bench.spec.ts` | 6 个离线测试：六参数解析、轨迹投影/脱敏、产物收集、`runBench` 无头端到端、bench preset 与模型覆盖。 |
 | `tests/plugins/websearch/tool.spec.ts` | websearch 解析、畸形输入、插件注册、参数 schema（无 `provider`）。 |
 | `tests/plugins/websearch/backends.spec.ts` | fixture backend → scripted tool-call → 最终回答，校验 tool 配对与边界。 |
 | `tests/plugins/crawler/*.spec.ts` | 21 个离线测试：`fetch_page` 注入 fake fetch（超时/取消/截断）、`parse_html` fixture 提取与选择器边界、`save_csv` RFC 4180、`load_fixture` 越界/上限，以及 `load_fixture → parse_html → save_csv` 端到端。 |

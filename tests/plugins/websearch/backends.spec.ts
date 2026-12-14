@@ -348,7 +348,7 @@ void test('aggregate stops a timed-out backend and keeps the fast one', async ()
     name: 'slow',
     async search() {
       return new Promise<readonly SearchResult[]>((resolve) => {
-        setTimeout(() => resolve([result('https://slow.example/x')]), 100)
+        setTimeout(() => resolve([result('https://slow.example/x')]), 500)
       })
     },
   }
@@ -371,7 +371,7 @@ void test('aggregate stops a timed-out backend and keeps the fast one', async ()
   assert.equal(results.length, 1)
   assert.equal(results[0]?.source, 'fast')
   assert.match(aggregate.lastErrors()[0]?.message ?? '', /timed out after 10ms/)
-  assert.ok(elapsed < 80, `timed-out backend should not block: ${elapsed}ms`)
+  assert.ok(elapsed < 250, `timed-out backend should not block: ${elapsed}ms`)
 })
 
 void test('Tavily parser maps content/answer/raw_content, truncates and de-duplicates', () => {
@@ -403,6 +403,16 @@ void test('Tavily parser maps content/answer/raw_content, truncates and de-dupli
     results.some((entry) => entry.title.includes('重复 URL')),
     false,
   )
+
+  const compact = parseTavilySearchResponse(
+    readFileSync(TAVILY_FIXTURE_PATH, 'utf8'),
+    { maxContentChars: 10, includeAnswer: false },
+  )
+  assert.equal(
+    compact.some((entry) => entry.source === 'tavily-answer'),
+    false,
+  )
+  assert.equal(compact[0]?.snippet.length, 10)
 })
 
 void test('missing Tavily key is recorded and the aggregate falls back', async () => {

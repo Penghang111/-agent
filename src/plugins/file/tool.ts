@@ -38,19 +38,21 @@ const ALLOWED_EXTENSIONS = new Set([
 const SENSITIVE_PATTERN = /(\.env|key|secret|token|credential|password)/i
 
 export const READ_FILE_DESCRIPTION =
-  'Read a text file inside the project. Use this when the user asks to inspect ' +
-  'project configuration, documentation, or recipes. Only .json/.md/.ts/.txt/' +
-  '.yml/.yaml files are allowed. It refuses .env and any path whose name ' +
-  'contains key/secret/token/credential/password, and rejects paths outside ' +
-  'the project root. Returns { path, content, truncated }; content is capped ' +
+  'Read a text file inside the host-configured working directory. Use this ' +
+  'when the user asks to inspect configuration, documentation, or generated ' +
+  'data. Only text-like extensions allowed by the host are accepted. It ' +
+  'refuses .env and any path whose name contains ' +
+  'key/secret/token/credential/password, and rejects paths outside the working ' +
+  'directory. Returns { path, content, truncated }; content is capped ' +
   '(default 8000 chars, hard limit 20000).'
 
 export const WRITE_FILE_DESCRIPTION =
-  'Create or overwrite a text file inside the project. Use this when the user ' +
-  'asks to modify project configuration, documentation, or recipes. Only ' +
-  '.json/.md/.ts/.txt/.yml/.yaml files are allowed; .env and paths containing ' +
+  'Create or overwrite a text file inside the host-configured working ' +
+  'directory. Use this when the user asks to modify configuration, ' +
+  'documentation, or answer/data files. Only text-like extensions allowed by ' +
+  'the host are accepted; .env and paths containing ' +
   'key/secret/token/credential/password are refused, as are paths outside the ' +
-  'project root. The parent directory must already exist (no multi-level ' +
+  'working directory. The parent directory must already exist (no multi-level ' +
   'mkdir). Returns { path, bytes, created }.'
 
 export interface ReadFileInput {
@@ -80,6 +82,11 @@ export interface FileToolOptions {
   readonly maxReadChars?: number
   readonly maxReadCharsLimit?: number
   readonly maxFileBytes?: number
+  /**
+   * Extensions the tools accept, with or without the leading dot. Defaults to
+   * the project-config set; the bench preset broadens it for answer files.
+   */
+  readonly allowedExtensions?: readonly string[]
 }
 
 interface FileContext {
@@ -87,6 +94,7 @@ interface FileContext {
   readonly rootReal: string
   readonly maxReadChars: number
   readonly maxFileBytes: number
+  readonly allowedExtensions: ReadonlySet<string>
 }
 
 interface SafePath {
@@ -249,7 +257,26 @@ function createContext(options: FileToolOptions): FileContext {
       options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES,
       'maxFileBytes',
     ),
+    allowedExtensions: normalizeExtensions(options.allowedExtensions),
   }
+}
+
+function normalizeExtensions(
+  extensions: readonly string[] | undefined,
+): ReadonlySet<string> {
+  const source = extensions ?? [...ALLOWED_EXTENSIONS]
+  const normalized = new Set<string>()
+  for (const extension of source) {
+    const value = extension.trim().toLowerCase()
+    if (value.length === 0 || value === '.') {
+      throw new Error('file option "allowedExtensions" contains an empty value')
+    }
+    normalized.add(value.startsWith('.') ? value : `.${value}`)
+  }
+  if (normalized.size === 0) {
+    throw new Error('file option "allowedExtensions" must not be empty')
+  }
+  return normalized
 }
 
 function resolveSafeInput(context: FileContext, value: unknown): SafePath {
@@ -273,10 +300,8 @@ function resolveSafeInput(context: FileContext, value: unknown): SafePath {
   if (SENSITIVE_PATTERN.test(normalized) || SENSITIVE_PATTERN.test(resolved)) {
     throw new Error('file path is sensitive (.env/key/secret/token/credential)')
   }
-  if (!ALLOWED_EXTENSIONS.has(extname(resolved).toLowerCase())) {
-    throw new Error(
-      'file extension is not allowed (.json/.md/.ts/.txt/.yml/.yaml)',
-    )
+  if (!context.allowedExtensions.has(extname(resolved).toLowerCase())) {
+    throw new Error('file extension is not allowed')
   }
   return { resolved, relativePath: normalized }
 }

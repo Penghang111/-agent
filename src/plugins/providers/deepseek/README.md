@@ -1,7 +1,9 @@
 # DeepSeek provider
 
 DeepSeek 的流式 `LlmAdapter` 实现。使用 Node 22 全局 `fetch` 调用
-`POST /chat/completions`（`stream: true`），不引入任何第三方依赖。
+`POST /chat/completions`（默认 `stream: true`），provider 本身不引入第三方依赖。
+`includeImageAttachments: true` 时，用户消息里的 Markdown 图片会转成 OpenAI
+`image_url` 内容块；这类请求自动改用非流式，再把 JSON 结果投影回 chunk 流。
 
 ## 环境变量
 
@@ -55,6 +57,27 @@ npm run chat:live   # 缺 DEEPSEEK_API_KEY 时启动即退出
 
 SSE 解析位于 `sse.ts`，是纯函数，可离线用录制样本测试（见
 `src/tests/deepseek-sse.test.ts`）。
+
+## 图片附件（Harness Bench）
+
+```ts
+createDeepSeekAdapter({
+  baseUrl,
+  apiKey,
+  model,
+  includeImageAttachments: true,
+})
+```
+
+- `buildUserContent()` 把 `![附件 1](https://...)` 替换为 `[附件 1]` 文本，并追加
+  `{ type: 'image_url', image_url: { url } }`；同一 URL 只发一次。
+- 平台视觉服务实测 **流式图片请求返回 503**、非流式成功，因此检测到图片时自动走
+  `stream: false`，由 `parseCompletionResponse()` 把 `message.content`、
+  `message.tool_calls`、`usage`、`finish_reason` 转回 `text-delta` / `tool-call` /
+  `usage` / `done`。
+- 默认关闭，避免官方纯文本 endpoint 拒绝图片内容；只有 bench 适配器显式开启。
+- `forceNonStreaming: true` 时所有请求都改用 `stream: false`。Harness Bench 的平台
+  网关始终返回完整 JSON，bench 适配器启用该选项；否则 SSE 解析会得到空助手消息。
 
 ## 常见报错
 

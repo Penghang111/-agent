@@ -10,8 +10,10 @@
 import { getMessageText, getToolCalls, getToolResults } from '../../../core/llm/message'
 import type {
   LlmAdapter,
+  LlmFinishReason,
   LlmMessage,
   LlmRequest,
+  LlmStreamChunk,
 } from '../../../core/llm/types'
 import { errorMessage, throwIfAborted } from '../../../utils'
 import {
@@ -33,6 +35,18 @@ export interface DeepSeekAdapterOptions {
   readonly model?: string
   /** Defaults to `process.env.DEEPSEEK_BASE_URL`, then the official URL. */
   readonly baseUrl?: string
+  /**
+   * Convert Markdown image links in user text to OpenAI `image_url` parts.
+   * Disabled by default because the official text-only endpoint may reject
+   * image content; Harness Bench enables it for the platform's vision model.
+   */
+  readonly includeImageAttachments?: boolean
+  /**
+   * Send `stream: false` for every request and project the complete JSON
+   * response into chunks. Harness Bench's gateway always returns complete
+   * JSON, so SSE parsing would yield an empty assistant message.
+   */
+  readonly forceNonStreaming?: boolean
 }
 
 /**
@@ -51,6 +65,8 @@ export function createDeepSeekAdapter(options: DeepSeekAdapterOptions = {}): Llm
   }
 
   const configuredModel = (options.model ?? process.env.DEEPSEEK_MODEL ?? '').trim()
+  const includeImageAttachments = options.includeImageAttachments === true
+  const forceNonStreaming = options.forceNonStreaming === true
   const baseUrl = (
     options.baseUrl ??
     process.env.DEEPSEEK_BASE_URL ??
@@ -75,8 +91,20 @@ export function createDeepSeekAdapter(options: DeepSeekAdapterOptions = {}): Llm
             ? request.model
             : DEFAULT_DEEPSEEK_MODEL
 
-      const body = buildRequestBody(request, model)
+      const body = buildRequestBody(request, model, includeImageAttachments)
       const url = `${baseUrl}/chat/completions`
+
+      // The platform's vision backend rejects streaming image requests with
+      // 503, while non-streaming works. Use one non-streaming completion when
+      // the history contains image attachments, then project its JSON response
+      // back into the normal chunk stream.
+      if (
+        forceNonStreaming ||
+        (includeImageAttachments && messagesHaveImages(request.messages))
+      ) {
+        yield* streamCompletion(url, apiKey, body, signal)
+        return
+      }
 
       let response: Response
       try {
@@ -158,7 +186,192 @@ export function createDeepSeekAdapter(options: DeepSeekAdapterOptions = {}): Llm
   }
 }
 
-function buildRequestBody(request: LlmRequest, model: string): Record<string, unknown> {
+function messagesHaveImages(messages: readonly LlmMessage[]): boolean {
+  const pattern = new RegExp(IMAGE_LINK.source, 'i')
+  return messages.some(
+    (message) =>
+      message.role === 'user' && pattern.test(getMessageText(message)),
+  )
+}
+
+/** Fetch one non-streaming completion (used for vision requests). */
+async function* streamCompletion(
+  url: string,
+  apiKey: string,
+  body: Record<string, unknown>,
+  signal: AbortSignal | undefined,
+): AsyncGenerator<LlmStreamChunk> {
+  const nonStreaming: Record<string, unknown> = { ...body, stream: false }
+  delete nonStreaming['stream_options']
+
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(nonStreaming),
+      signal,
+    })
+  } catch (error) {
+    throwIfAborted(signal)
+    yield {
+      type: 'error',
+      error: `DeepSeek request failed: ${errorMessage(error)}`,
+    }
+    return
+  }
+
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => '')).trim().slice(0, 500)
+    yield {
+      type: 'error',
+      error:
+        `DeepSeek API error ${response.status}` +
+        (detail.length > 0 ? `: ${detail}` : `: ${response.statusText}`),
+    }
+    return
+  }
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    yield { type: 'error', error: 'DeepSeek returned malformed JSON' }
+    return
+  }
+  throwIfAborted(signal)
+
+  for (const chunk of parseCompletionResponse(payload)) {
+    throwIfAborted(signal)
+    yield chunk
+  }
+}
+
+/** Project a non-streaming OpenAI-compatible completion into chunks. */
+export function parseCompletionResponse(
+  payload: unknown,
+): readonly LlmStreamChunk[] {
+  if (!isRecord(payload)) {
+    return [{ type: 'error', error: 'DeepSeek returned an unexpected response' }]
+  }
+
+  if (payload['error'] !== undefined) {
+    return [{ type: 'error', error: completionErrorText(payload['error']) }]
+  }
+  if (typeof payload['code'] === 'string' && payload['code'].length > 0) {
+    const message =
+      typeof payload['message'] === 'string'
+        ? payload['message']
+        : 'DeepSeek completion failed'
+    return [{ type: 'error', error: message }]
+  }
+
+  const choices = payload['choices']
+  if (!Array.isArray(choices) || choices.length === 0) {
+    return [{ type: 'error', error: 'DeepSeek completion has no choices' }]
+  }
+  const choice = choices[0]
+  if (!isRecord(choice)) {
+    return [{ type: 'error', error: 'DeepSeek completion choice is malformed' }]
+  }
+  const message = isRecord(choice['message']) ? choice['message'] : {}
+
+  const chunks: LlmStreamChunk[] = []
+  const content = message['content']
+  if (typeof content === 'string' && content.length > 0) {
+    chunks.push({ type: 'text-delta', delta: content })
+  }
+
+  const calls = message['tool_calls']
+  if (Array.isArray(calls)) {
+    for (const call of calls) {
+      if (!isRecord(call)) continue
+      const fn = isRecord(call['function']) ? call['function'] : undefined
+      const callId = typeof call['id'] === 'string' ? call['id'] : ''
+      const name = fn !== undefined && typeof fn['name'] === 'string' ? fn['name'] : ''
+      const rawArguments = fn === undefined ? undefined : fn['arguments']
+      const argumentText =
+        typeof rawArguments === 'string'
+          ? rawArguments
+          : rawArguments === undefined
+            ? '{}'
+            : JSON.stringify(rawArguments)
+      if (callId.length === 0 || name.length === 0) continue
+      chunks.push({
+        type: 'tool-call',
+        callId,
+        name,
+        arguments: argumentText,
+      })
+    }
+  }
+
+  const usage = payload['usage']
+  if (isRecord(usage)) {
+    chunks.push({
+      type: 'usage',
+      usage: {
+        inputTokens: numberOf(usage['prompt_tokens']),
+        outputTokens: numberOf(usage['completion_tokens']),
+      },
+    })
+  }
+
+  chunks.push({
+    type: 'done',
+    finishReason: mapCompletionFinish(
+      choice['finish_reason'],
+      chunks.some((chunk) => chunk.type === 'tool-call'),
+    ),
+  })
+  return chunks
+}
+
+function completionErrorText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (isRecord(value) && typeof value['message'] === 'string') {
+    return value['message']
+  }
+  return 'DeepSeek completion failed'
+}
+
+function mapCompletionFinish(
+  value: unknown,
+  hasToolCalls: boolean,
+): LlmFinishReason {
+  switch (value) {
+    case 'stop':
+      return 'stop'
+    case 'length':
+      return 'length'
+    case 'tool_calls':
+    case 'tool_call':
+    case 'tool-call':
+      return 'tool-call'
+    case 'error':
+      return 'error'
+    default:
+      return hasToolCalls ? 'tool-call' : 'stop'
+  }
+}
+
+function numberOf(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function buildRequestBody(
+  request: LlmRequest,
+  model: string,
+  includeImageAttachments: boolean,
+): Record<string, unknown> {
   const tools =
     request.tools === undefined
       ? []
@@ -173,7 +386,7 @@ function buildRequestBody(request: LlmRequest, model: string): Record<string, un
 
   return {
     model,
-    messages: toApiMessages(request.messages),
+    messages: toApiMessages(request.messages, includeImageAttachments),
     stream: true,
     stream_options: { include_usage: true },
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
@@ -183,7 +396,10 @@ function buildRequestBody(request: LlmRequest, model: string): Record<string, un
 }
 
 /** Project harness messages onto the OpenAI-compatible chat format. */
-function toApiMessages(messages: readonly LlmMessage[]): unknown[] {
+function toApiMessages(
+  messages: readonly LlmMessage[],
+  includeImageAttachments: boolean,
+): unknown[] {
   const projected: unknown[] = []
 
   for (const message of messages) {
@@ -216,8 +432,57 @@ function toApiMessages(messages: readonly LlmMessage[]): unknown[] {
       }
     }
 
+    if (message.role === 'user' && includeImageAttachments) {
+      projected.push({
+        role: 'user',
+        content: buildUserContent(text, true),
+      })
+      continue
+    }
+
     projected.push({ role: message.role, content: text })
   }
 
   return projected
+}
+
+const IMAGE_LINK = /!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g
+
+/**
+ * Convert Markdown image links to OpenAI multi-part content.
+ *
+ * Text keeps an `[附件 N]` placeholder where the image was, followed by one
+ * `image_url` part per unique http(s) attachment. When disabled or when there
+ * are no image links, the original text string is returned unchanged.
+ */
+export function buildUserContent(
+  text: string,
+  includeImages: boolean,
+): string | readonly unknown[] {
+  if (!includeImages) return text
+
+  const images: string[] = []
+  const seen = new Set<string>()
+  const cleaned = text.replace(
+    new RegExp(IMAGE_LINK.source, 'gi'),
+    (_match, label: string, url: string) => {
+      if (!seen.has(url)) {
+        seen.add(url)
+        images.push(url)
+      }
+      const name = label.trim()
+      return `[${name.length > 0 ? name : '附件'}]`
+    },
+  )
+
+  if (images.length === 0) return text
+
+  const parts: unknown[] = []
+  if (cleaned.trim().length > 0) {
+    parts.push({ type: 'text', text: cleaned })
+  }
+  for (const url of images) {
+    parts.push({ type: 'image_url', image_url: { url } })
+  }
+  return parts
 }

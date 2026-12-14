@@ -26,5 +26,8 @@
   "types": "dist/index.d.ts",
   "bin": {
     "dsh": "./dist/main.js"
+  },
+  "dependencies": {
+    "undici": "^6.29.2"
   }
 }

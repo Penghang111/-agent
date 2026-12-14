@@ -15,24 +15,33 @@ export const WEBSEARCH_TOOL_NAME = 'websearch'
 export const DEFAULT_WEBSEARCH_LIMIT = 5
 export const MAX_WEBSEARCH_LIMIT = 10
 
-export const WEBSEARCH_DESCRIPTION =
-  'Search public web sources when the answer depends on current or external ' +
-  'information not present in the conversation, such as news, releases, ' +
-  'documentation, community discussions, or fact-checking. The configured ' +
-  'backends are public keyword search sources (for example Tavily, 360 Search, ' +
-  'Hacker News and DuckDuckGo). Tavily, when configured, returns long ' +
-  'pre-extracted page content in snippets and its automatic answer is a ' +
-  'clearly-labelled advisory item. When multiple sources are configured, ' +
-  'results are merged by relevance and de-duplicated by URL. If search repeatedly ' +
-  'returns empty results, tell the user you could not find anything; do not ' +
-  'keep retrying different keywords. Pass only search keywords in `query`: ' +
-  'do not add a site name, do not use `site:` syntax, and do not write a full ' +
-  'sentence. Correct: query: "TypeScript". Incorrect: query: ' +
-  '"site:news.ycombinator.com TypeScript popular posts". `limit` is an ' +
-  'integer from 1 to 10 (default 5). Returns { provider, results: ' +
-  '[{ title, url, snippet, source? }] }. The backend selection is configured ' +
-  'by the host and is not selectable by the model. Do not use this for local ' +
-  'file access or code execution.'
+/** Description parameterized by the host-configured result cap. */
+export function websearchDescription(
+  maxLimit: number = MAX_WEBSEARCH_LIMIT,
+  defaultLimit: number = DEFAULT_WEBSEARCH_LIMIT,
+): string {
+  return (
+    'Search public web sources when the answer depends on current or external ' +
+    'information not present in the conversation, such as news, releases, ' +
+    'documentation, community discussions, or fact-checking. The configured ' +
+    'backends are public keyword search sources (for example Tavily, 360 Search, ' +
+    'Hacker News and DuckDuckGo). Tavily, when configured, returns long ' +
+    'pre-extracted page content in snippets and its automatic answer is a ' +
+    'clearly-labelled advisory item. When multiple sources are configured, ' +
+    'results are merged by relevance and de-duplicated by URL. If search repeatedly ' +
+    'returns empty results, tell the user you could not find anything; do not ' +
+    'keep retrying different keywords. Pass only search keywords in `query`: ' +
+    'do not add a site name, do not use `site:` syntax, and do not write a full ' +
+    'sentence. Correct: query: "TypeScript". Incorrect: query: ' +
+    '"site:news.ycombinator.com TypeScript popular posts". `limit` is an ' +
+    `integer from 1 to ${maxLimit} (default ${defaultLimit}). Returns { provider, results: ` +
+    '[{ title, url, snippet, source? }] }. The backend selection is configured ' +
+    'by the host and is not selectable by the model. Do not use this for local ' +
+    'file access or code execution.'
+  )
+}
+
+export const WEBSEARCH_DESCRIPTION = websearchDescription()
 
 /** Output contract for consumers/UI renderers; core does not enforce it. */
 export const WEBSEARCH_OUTPUT_SCHEMA = {
@@ -71,6 +80,8 @@ export interface WebsearchOutput {
 
 export interface WebsearchToolOptions {
   readonly defaultLimit?: number
+  /** Host-enforced maximum; defaults to 10 and is never above 10. */
+  readonly maxLimit?: number
 }
 
 /** Create the tool bound to a concrete backend. */
@@ -78,11 +89,17 @@ export function createWebsearchTool(
   backend: SearchBackend,
   options: WebsearchToolOptions = {},
 ): ToolDefinition {
-  const defaultLimit = clampLimit(options.defaultLimit ?? DEFAULT_WEBSEARCH_LIMIT)
+  const maxLimit = clampLimit(
+    Math.min(options.maxLimit ?? MAX_WEBSEARCH_LIMIT, MAX_WEBSEARCH_LIMIT),
+  )
+  const defaultLimit = Math.min(
+    maxLimit,
+    clampLimit(options.defaultLimit ?? DEFAULT_WEBSEARCH_LIMIT),
+  )
 
   return defineTool<WebsearchInput, WebsearchOutput>({
     name: WEBSEARCH_TOOL_NAME,
-    description: WEBSEARCH_DESCRIPTION,
+    description: websearchDescription(maxLimit, defaultLimit),
     parameters: {
       type: 'object',
       properties: {
@@ -92,9 +109,9 @@ export function createWebsearchTool(
         },
         limit: {
           type: 'integer',
-          description: 'Maximum number of results (1-10). Defaults to 5.',
+          description: `Maximum number of results (1-${maxLimit}). Defaults to ${defaultLimit}.`,
           minimum: 1,
-          maximum: MAX_WEBSEARCH_LIMIT,
+          maximum: maxLimit,
           default: defaultLimit,
         },
       },
@@ -111,7 +128,7 @@ export function createWebsearchTool(
         typeof input.limit === 'number' && Number.isFinite(input.limit)
           ? Math.trunc(input.limit)
           : defaultLimit
-      const limit = clampLimit(requested)
+      const limit = Math.min(maxLimit, Math.max(1, Math.trunc(requested)))
 
       throwIfAborted(ctx.signal)
       const results = await backend.search(

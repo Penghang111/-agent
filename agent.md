@@ -21,12 +21,13 @@
 ```bash
 npm run typecheck   # 严格类型检查
 npm run build       # 先清空 dist/ 再 tsc 输出
-npm test            # 48 个运行时契约测试
+npm test            # 99 个运行时契约测试
 npm run demo        # 运行 src/demo.ts 离线示例
 npm run prompt      # 单次 prompt（src/main.ts prompt）；-- 追加参数
 npm run chat        # 运行 src/main.ts 交互式终端（离线，无需 key）
 npm run chat:live   # 加载 .env 后用 DeepSeek 真实适配器
 ./dsh               # 同 npm run chat；dsh --help 查看用法
+./dsh --baseurl <url> --key <key> prompt "<text>"  # Harness Bench 无头模式
 npm run check       # typecheck + test + demo
 ```
 
@@ -48,7 +49,8 @@ src/
 │   ├── trace.ts          # JSONL trace（.dsh/traces）
 │   ├── llm-observe.ts    # 流式观察装饰器
 │   ├── tui/              # 四区 TUI：index/state/view/theme/editor
-│   ├── presets/          # 能力 preset：default = websearch + crawler
+│   ├── bench/            # Harness Bench：args/trace/result/index
+│   ├── presets/          # 能力 preset：default / ops / bench
 │   └── cli.ts            # 兼容 shim（旧测试导入）
 ├── plugins/
 │   ├── attachment/       # 内存附件
@@ -71,11 +73,12 @@ src/
 ├── demo.ts               # 离线端到端示例
 └── main.ts               # CLI 薄入口（只调用 app main）
 
-dsh                       # 本地启动脚本
+dsh                       # 本地启动脚本；保持 cwd，可供 Harness Bench 直接调用
 fixtures/websearch/       # websearch 真实搜索样本（离线测试）
 fixtures/crawler/         # crawler 手写样本 + books/quotes 首页真实样本（离线测试）
 recipes/books.json        # recipe #1：books 单页 → books.csv
 recipes/quotes.json       # recipe #2：quotes 单页 → quotes.csv
+tests/app/bench.spec.ts   # bench 参数/轨迹/产物/无头端到端（离线）
 tests/plugins/websearch/  # websearch .spec.ts（顶层测试）
 tests/plugins/crawler/    # crawler .spec.ts（含 books recipe 端到端）
 ```
@@ -84,8 +87,9 @@ tests/plugins/crawler/    # crawler .spec.ts（含 books recipe 端到端）
 
 ```text
 src/main.ts
-  -> src/app/index.ts               help / prompt / interactive
+  -> src/app/index.ts               help / prompt / interactive / bench
     -> src/app/config.ts            argv + provider/key 校验
+    -> src/app/bench/               Runner 六参数、轨迹、<hb_result>
     -> src/app/runtime.ts           Agent/Session/tools/LLM 装配
     -> src/app/prompt.ts            单次 prompt
     -> src/app/tui/                 interactive 四区渲染（非 TTY 回退）
@@ -225,7 +229,7 @@ interface LlmAdapter {
 
 一次修改至少满足：
 
-1. `npm run check` 通过（typecheck + 48/48 tests + demo）。
+1. `npm run check` 通过（typecheck + 99/99 tests + demo）。
 2. `npm run build` 通过。
 3. `npm run demo` 输出 `status: 'completed'` 和 `The sum is 5.`。
 4. 新增行为有对应测试；修改队列或事件顺序时必须同步更新契约测试。

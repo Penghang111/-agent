@@ -19,6 +19,10 @@ export interface WebsearchPluginOptions {
   /** Preferred multi-backend configuration; takes precedence over `backend`. */
   readonly backends?: readonly SearchBackend[]
   readonly defaultLimit?: number
+  /** Host-enforced maximum result count; defaults to 10. */
+  readonly maxLimit?: number
+  /** Per-backend timeout when aggregating; defaults to 9000ms. */
+  readonly backendTimeoutMs?: number
 }
 
 export interface WebsearchPlugin {
@@ -42,11 +46,20 @@ export function createWebsearchPlugin(
     throw new Error('websearch requires at least one backend')
   }
   const backend =
-    configured.length === 1 ? configured[0] : createAggregateBackend(configured)
-  const toolOptions: WebsearchToolOptions =
-    options.defaultLimit === undefined
+    configured.length === 1
+      ? configured[0]
+      : createAggregateBackend(
+          configured,
+          options.backendTimeoutMs === undefined
+            ? {}
+            : { backendTimeoutMs: options.backendTimeoutMs },
+        )
+  const toolOptions: WebsearchToolOptions = {
+    ...(options.defaultLimit === undefined
       ? {}
-      : { defaultLimit: options.defaultLimit }
+      : { defaultLimit: options.defaultLimit }),
+    ...(options.maxLimit === undefined ? {} : { maxLimit: options.maxLimit }),
+  }
   const tool = createWebsearchTool(backend, toolOptions)
 
   return {
@@ -98,7 +111,10 @@ export {
   TAVILY_BACKEND,
   TAVILY_MAX_CONTENT_CHARS,
 } from './backends/tavily'
-export type { TavilyBackendOptions } from './backends/tavily'
+export type {
+  TavilyBackendOptions,
+  TavilyParseOptions,
+} from './backends/tavily'
 export { createAggregateBackend } from './backends/aggregate'
 export type {
   AggregateBackend,

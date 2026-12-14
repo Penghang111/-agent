@@ -54,6 +54,12 @@ export interface RuntimeHooks {
   readonly trace?: Trace
   /** Durable events used to rebuild a topic's model context on switch/restart. */
   readonly seed?: readonly SessionEvent[]
+  /** Override the default CLI instructions, e.g. for headless bench runs. */
+  readonly instructions?: string
+  /** Override the default step cap (8) for longer headless tasks. */
+  readonly maxSteps?: number
+  /** Sampling temperature; headless bench runs use 0 for reproducibility. */
+  readonly temperature?: number
 }
 
 export interface AppRuntime extends ChatHarness {
@@ -154,14 +160,19 @@ export function createRuntime(
   })
   const agent = createAgent({
     name: 'CLI Agent',
-    instructions: 'Answer the user concisely and keep context across turns.',
+    instructions:
+      hooks.instructions ??
+      'Answer the user concisely and keep context across turns.',
     provider: config.provider,
     model: config.model,
     llm,
     scope,
     tools,
     session,
-    maxSteps: 8,
+    maxSteps: hooks.maxSteps ?? 8,
+    ...(hooks.temperature === undefined
+      ? {}
+      : { temperature: hooks.temperature }),
     cwd: process.cwd(),
   })
 

@@ -1,4 +1,36 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
-exec node -r ts-node/register src/main.ts "$@"
+
+# Resolve this script (including symlinks placed in PATH) without changing the
+# caller's working directory. Harness Bench starts agents inside a per-task
+# temporary directory; preserving cwd is what makes answer files land there.
+SOURCE="${BASH_SOURCE[0]}"
+case "$SOURCE" in
+  */*) ;;
+  *) SOURCE="$(command -v -- "$SOURCE")" ;;
+esac
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  case "$SOURCE" in
+    /*) ;;
+    *) SOURCE="$DIR/$SOURCE" ;;
+  esac
+done
+ROOT="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+
+REGISTER="$ROOT/node_modules/ts-node/register"
+if [ ! -f "$REGISTER/index.js" ]; then
+  echo "dsh: dependencies missing in $ROOT; run npm install there first" >&2
+  exit 1
+fi
+
+# Harness Bench sets HTTPS_PROXY; Node 22's fetch ignores it without help.
+if [ -n "${HTTPS_PROXY:-}${HTTP_PROXY:-}" ] && [ -f "$ROOT/bench-proxy.cjs" ]; then
+  export NODE_OPTIONS="${NODE_OPTIONS:-} --require $ROOT/bench-proxy.cjs"
+fi
+
+export TS_NODE_PROJECT="$ROOT/tsconfig.json"
+# Load optional local search keys (Tavily, etc.) without changing cwd. The
+# bench model credential still arrives through --key, never through .env.
+exec node --env-file-if-exists="$ROOT/.env" -r "$REGISTER" "$ROOT/src/main.ts" "$@"

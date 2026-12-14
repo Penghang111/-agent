@@ -5,12 +5,13 @@
  * added without changing runtime.ts.
  */
 
+import { benchPreset } from './bench'
 import { defaultPreset } from './default'
 import { opsPreset } from './ops'
 import { DEFAULT_PRESET_ID } from './types'
 import type { Preset } from './types'
 
-const PRESETS: readonly Preset[] = [defaultPreset, opsPreset]
+const PRESETS: readonly Preset[] = [defaultPreset, opsPreset, benchPreset]
 
 /** Resolve a preset by id; throws a readable error for unknown ids. */
 export function getPreset(id: string = DEFAULT_PRESET_ID): Preset {
@@ -27,5 +28,6 @@ export function listPresets(): readonly Preset[] {
   return PRESETS
 }
 
-export { defaultPreset, opsPreset }
+export { benchPreset, defaultPreset, opsPreset }
+export { BENCH_FILE_EXTENSIONS, BENCH_PRESET_ID } from './bench'
 export * from './types'

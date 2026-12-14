@@ -7,6 +7,9 @@ coverage/
 .dsh/
 .sessions/
 
+# Harness Bench trace generated in the task working directory.
+dsh_trace*.jsonl
+
 # Local secrets; commit .env.example instead.
 .env
 .env.local

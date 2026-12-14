@@ -7,6 +7,7 @@
  */
 
 import { stderr, stdout } from 'node:process'
+import { isBenchInvocation, runBench } from './bench'
 import { ConfigError, parseArgs, resolveConfig } from './config'
 import type { Config } from './config'
 import { runOnce } from './prompt'
@@ -30,10 +31,18 @@ Options:
   --preset <id>         Capability preset (default: default)
   --config <path>       Config file path (must exist)
   -h, --help            Show this help
+
+Harness Bench (headless, invoked by Runner):
+  dsh --baseurl <url> --key <key> prompt "<text>"
 `
 
 /** Entry point used by `src/main.ts` and the `dsh` launcher. */
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<void> {
+  if (isBenchInvocation(argv)) {
+    process.exitCode = await runBench(argv)
+    return
+  }
+
   let config: Config
   try {
     config = resolveConfig(parseArgs(argv))

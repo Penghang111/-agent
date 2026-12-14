@@ -9,7 +9,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { LlmStreamChunk } from '../core/llm/types'
-import { createDeepSeekAdapter } from '../plugins/providers/deepseek/adapter'
+import {
+  buildUserContent,
+  createDeepSeekAdapter,
+  parseCompletionResponse,
+} from '../plugins/providers/deepseek/adapter'
 import {
   createDeepSeekSseState,
   flushDeepSeekSse,
@@ -88,5 +92,72 @@ void test('deepseek adapter rejects a missing key with a clear error', () => {
   assert.throws(
     () => createDeepSeekAdapter({ apiKey: '   ' }),
     /DeepSeek API key is missing/,
+  )
+})
+
+void test('deepseek image attachments become image_url parts only when enabled', () => {
+  const url = 'https://bench.example/assets/a.png?ticket=signed'
+  const text = `请看索引图。\n![附件 1](${url})\n然后回答。`
+
+  assert.equal(buildUserContent(text, false), text)
+  assert.deepEqual(buildUserContent(text, true), [
+    { type: 'text', text: '请看索引图。\n[附件 1]\n然后回答。' },
+    { type: 'image_url', image_url: { url } },
+  ])
+
+  const duplicate = `![附件 1](${url})\n![附件 1](${url})`
+  assert.deepEqual(buildUserContent(duplicate, true), [
+    { type: 'text', text: '[附件 1]\n[附件 1]' },
+    { type: 'image_url', image_url: { url } },
+  ])
+
+  const plain = '没有图片，只有 [附件 2](https://example.test/data.csv)'
+  assert.equal(buildUserContent(plain, true), plain)
+})
+
+void test('non-streaming completion maps text, tool calls, usage and finish', () => {
+  const chunks = parseCompletionResponse({
+    choices: [
+      {
+        message: {
+          role: 'assistant',
+          content: '我来搜索。',
+          tool_calls: [
+            {
+              id: 'call_1',
+              type: 'function',
+              function: {
+                name: 'websearch',
+                arguments: '{"query":"北京中轴线"}',
+              },
+            },
+          ],
+        },
+        finish_reason: 'tool_calls',
+      },
+    ],
+    usage: { prompt_tokens: 20, completion_tokens: 8 },
+  })
+
+  assert.deepEqual(
+    chunks.map((chunk) => chunk.type),
+    ['text-delta', 'tool-call', 'usage', 'done'],
+  )
+  const call = chunks.find((chunk) => chunk.type === 'tool-call')
+  assert.ok(call !== undefined && call.type === 'tool-call')
+  assert.equal(call.name, 'websearch')
+  assert.deepEqual(JSON.parse(call.arguments), { query: '北京中轴线' })
+  const done = chunks.find((chunk) => chunk.type === 'done')
+  assert.ok(done !== undefined && done.type === 'done')
+  assert.equal(done.finishReason, 'tool-call')
+
+  const error = parseCompletionResponse({
+    code: 'upstream',
+    message: '模型服务未配置或暂时不可用',
+  })
+  assert.equal(error[0]?.type, 'error')
+  assert.match(
+    error[0]?.type === 'error' ? error[0].error : '',
+    /模型服务未配置/,
   )
 })

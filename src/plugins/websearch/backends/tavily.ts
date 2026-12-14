@@ -26,6 +26,10 @@ export interface TavilyBackendOptions {
   readonly apiKey?: string
   readonly baseUrl?: string
   readonly fetchImpl?: typeof fetch
+  /** Per-result content cap; defaults to 4000 characters. */
+  readonly maxContentChars?: number
+  /** Include Tavily's auto-answer as an advisory result; defaults to true. */
+  readonly includeAnswer?: boolean
 }
 
 export function createTavilyBackend(
@@ -34,6 +38,13 @@ export function createTavilyBackend(
   const apiKey = (options.apiKey ?? process.env.TAVILY_API_KEY ?? '').trim()
   const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '')
   const fetchImpl = options.fetchImpl ?? fetch
+  const maxContentChars =
+    typeof options.maxContentChars === 'number' &&
+    Number.isFinite(options.maxContentChars) &&
+    options.maxContentChars > 0
+      ? Math.trunc(options.maxContentChars)
+      : TAVILY_MAX_CONTENT_CHARS
+  const includeAnswer = options.includeAnswer !== false
 
   return {
     name: TAVILY_BACKEND,
@@ -56,7 +67,7 @@ export function createTavilyBackend(
           query: request.query,
           search_depth: 'basic',
           max_results: request.limit,
-          include_answer: true,
+          include_answer: includeAnswer,
           include_raw_content: true,
           language: 'zh-cn',
         }),
@@ -68,13 +79,31 @@ export function createTavilyBackend(
       }
       const payload = await response.text()
       throwIfAborted(context.signal)
-      return parseTavilySearchResponse(payload)
+      return parseTavilySearchResponse(payload, {
+        maxContentChars,
+        includeAnswer,
+      })
     },
   }
 }
 
+export interface TavilyParseOptions {
+  readonly maxContentChars?: number
+  readonly includeAnswer?: boolean
+}
+
 /** Parse a Tavily response; `answer` becomes a labelled first result. */
-export function parseTavilySearchResponse(payload: string): SearchResult[] {
+export function parseTavilySearchResponse(
+  payload: string,
+  options: TavilyParseOptions = {},
+): SearchResult[] {
+  const maxContentChars =
+    typeof options.maxContentChars === 'number' &&
+    Number.isFinite(options.maxContentChars) &&
+    options.maxContentChars > 0
+      ? Math.trunc(options.maxContentChars)
+      : TAVILY_MAX_CONTENT_CHARS
+  const includeAnswer = options.includeAnswer !== false
   let parsed: unknown
   try {
     parsed = JSON.parse(payload)
@@ -87,11 +116,11 @@ export function parseTavilySearchResponse(payload: string): SearchResult[] {
 
   const results: SearchResult[] = []
   const answer = typeof parsed['answer'] === 'string' ? parsed['answer'].trim() : ''
-  if (answer.length > 0) {
+  if (includeAnswer && answer.length > 0) {
     results.push({
       title: 'Tavily 自动摘要（仅供参考）',
       url: ANSWER_URL,
-      snippet: truncate(`${ANSWER_MARKER}\n${answer}`, TAVILY_MAX_CONTENT_CHARS),
+      snippet: truncate(`${ANSWER_MARKER}\n${answer}`, maxContentChars),
       source: TAVILY_ANSWER_SOURCE,
     })
   }
@@ -109,7 +138,7 @@ export function parseTavilySearchResponse(payload: string): SearchResult[] {
     const rawContent = textOf(item['raw_content'])
     const snippet = truncate(
       content.length > 0 ? content : rawContent,
-      TAVILY_MAX_CONTENT_CHARS,
+      maxContentChars,
     )
     results.push({ title, url, snippet, source: TAVILY_BACKEND })
   }
