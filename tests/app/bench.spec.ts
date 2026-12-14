@@ -23,6 +23,7 @@ import {
 } from '../../src/index'
 import type { LlmRequest, SessionEvent } from '../../src/index'
 import {
+  BENCH_FORCE_ANSWER_AFTER,
   collectBenchOutputs,
   formatBenchResult,
   isBenchInvocation,
@@ -400,7 +401,7 @@ void test('bench outputs include only readable files written by successful tools
   }
 })
 
-void test('answer guard drops tools and forces a final answer after seven calls', async () => {
+void test('answer guard drops tools and forces a final answer after the configured calls', async () => {
   const seen: LlmRequest[] = []
   const guarded = withAnswerGuard(
     createScriptedLlmAdapter('guarded', (request) => {
@@ -413,17 +414,17 @@ void test('answer guard drops tools and forces a final answer after seven calls'
     messages: [createLlmMessage('user', 'question')],
     tools: [{ name: 'websearch', description: 'search', parameters: {} }],
   }
-  for (let index = 0; index < 8; index += 1) {
+  for (let index = 0; index <= BENCH_FORCE_ANSWER_AFTER; index += 1) {
     for await (const _chunk of guarded.stream(request)) {
       // Drain the stream so each call reaches its terminal chunk.
     }
   }
 
-  assert.equal(seen.length, 8)
+  assert.equal(seen.length, BENCH_FORCE_ANSWER_AFTER + 1)
   assert.equal(seen[0]?.tools?.length, 1)
-  assert.equal(seen[6]?.tools?.length, 1)
-  assert.equal(seen[7]?.tools?.length, 0)
-  const last = seen[7]?.messages.at(-1)
+  assert.equal(seen[BENCH_FORCE_ANSWER_AFTER - 1]?.tools?.length, 1)
+  assert.equal(seen[BENCH_FORCE_ANSWER_AFTER]?.tools?.length, 0)
+  const last = seen[BENCH_FORCE_ANSWER_AFTER]?.messages.at(-1)
   assert.ok(last !== undefined)
   assert.match(
     last.content

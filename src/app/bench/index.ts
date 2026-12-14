@@ -62,7 +62,7 @@ export const BENCH_TRACE_PREFIX = 'dsh_trace'
 export const DEFAULT_BENCH_MODEL = 'default'
 export const BENCH_MAX_STEPS = 12
 /** After this many model calls, drop tools and force a final answer. */
-export const BENCH_FORCE_ANSWER_AFTER = 7
+export const BENCH_FORCE_ANSWER_AFTER = 5
 export const BENCH_MODEL_DISCOVERY_TIMEOUT_MS = 3_000
 
 const FORCE_ANSWER_PROMPT =
@@ -91,6 +91,7 @@ export function benchInstructions(now: Date = new Date()): string {
     '- 问学历时必须写出学历层次（本科/硕士/博士）和学校；题目没问专业/院系/研究方向时不要写专业，不能只写学校或人名。\n' +
     '- 组合口号/多词说法题：先搜口号确认提出者，再用“姓名 + 网名/代表作 + 学历 毕业 大学”查学校；拿到官方全称即收尾。\n' +
     '- 学校写官方全称；遇到同名大学、不同分校或缩写时，用来源核对具体校区，不要凭印象猜校区。\n' +
+    '- 来源未确认具体校名时，只写学历层次并注明“学校未确认”，不要用城市、国家或猜测的校名代替。\n' +
     '- 查人物时用能区分同名人的限定词（网名、代表作、英文名）搜索；只采用同时出现目标姓名/网名/代表作的结果，混入不同年代、职业或机构的同名人物时丢弃该来源。\n' +
     '- 人物题确定目标人物后，后续搜索只围绕该人物；出现其他同名或相关人物时先判断是否同一人，不要中途换目标。\n' +
     '- 人物学历/履历题先用 websearch 找百科/官方简介，再用 deep_search 或 webfetch 打开正文核对，不要只凭搜索摘要下结论。\n' +
