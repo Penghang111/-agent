@@ -138,6 +138,8 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
   从 `--key` 传入；
 - 在**当前工作目录**写 `dsh_trace_<timestamp>_<pid>.jsonl`（每题一个，便于跑后逐题分析），并只在 stdout 输出一组
   `<hb_result>{answer,outputs,trace}</hb_result>`，成功退出码 0，失败非 0；
+- 每题启动前先把上一题的 `dsh_trace*.jsonl` 移到 `/tmp/dsh-bench-traces/` 归档，
+  工作目录清空；模型只使用本题会话内的搜索结果，不复用上一题的轨迹或答案；
 - `dsh` 脚本不再 `cd` 到仓库目录，因此 Runner 的每题临时工作目录就是答案目录；
   通过 PATH 或符号链接调用也能回到仓库加载 `ts-node`。
 

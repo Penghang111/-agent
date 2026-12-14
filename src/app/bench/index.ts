@@ -7,8 +7,15 @@
  * `<hb_result>` block on stdout and exits 0. No TUI, stdin or confirmation.
  */
 
-import { appendFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import {
+  appendFileSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import {
   createLlmMessage,
   createLlmRuntime,
@@ -66,6 +73,7 @@ export function benchInstructions(now: Date = new Date()): string {
   const date = now.toISOString().slice(0, 10)
   return (
     `今天是 ${date}，你是 Harness Bench 的无人值守答题 Agent，运行在本题自己的临时工作目录中。\n` +
+    '- 本题只使用本次会话内的搜索结果；不要读取或复用上一题/上一轮的搜索内容、轨迹或答案。\n' +
     '- 需要外部事实时用 websearch/deep_search；需要正文时用 webfetch。工具结果有限，不要反复抓同一页。\n' +
     '- 题目附图片时，先利用“图片预处理信息”里的可见文字、人物/作品/梗名、日期和搜索词，再检索；不要忽略图中文字。\n' +
     '- 时效题（“截至某日”“最新”“中期业绩”等）：查询词带上年份或“最新”，优先官方/财报/新闻原文，不把旧问答里的数字当最新值。\n' +
@@ -108,6 +116,34 @@ export interface BenchRunOptions {
 }
 
 /**
+ * Move traces from earlier tasks out of the working directory.
+ *
+ * Each task must start with no reusable search output. The archive keeps the
+ * old file for post-run analysis without exposing it to this task's tools.
+ */
+function archivePreviousTraces(): void {
+  const cwd = process.cwd()
+  let files: string[]
+  try {
+    files = readdirSync(cwd)
+  } catch {
+    return
+  }
+  const previous = files.filter((file) => /^dsh_trace.*\.jsonl$/.test(file))
+  if (previous.length === 0) return
+  const archiveDir = join(tmpdir(), 'dsh-bench-traces')
+  try {
+    mkdirSync(archiveDir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    for (const file of previous) {
+      renameSync(join(cwd, file), join(archiveDir, `${stamp}-${file}`))
+    }
+  } catch {
+    // Cleanup must never block the task; this task writes a unique trace name.
+  }
+}
+
+/**
  * Run one bench task and return the process exit code.
  *
  * Diagnostics go to stderr; stdout receives only the result block. The
@@ -117,6 +153,7 @@ export async function runBench(
   argv: readonly string[],
   options: BenchRunOptions = {},
 ): Promise<number> {
+  archivePreviousTraces()
   const out = options.stdout ?? ((text: string) => process.stdout.write(text))
   const err = options.stderr ?? ((text: string) => process.stderr.write(text))
   const env = options.env ?? process.env
