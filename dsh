@@ -52,6 +52,10 @@ if [ -n "${HTTPS_PROXY:-}${HTTP_PROXY:-}" ]; then
   fi
 fi
 
+if [ -n "${DSH_BENCH_URL_LOG:-}" ] && [ -f "$ROOT/bench-url-log.cjs" ]; then
+  export NODE_OPTIONS="${NODE_OPTIONS:-} --require $ROOT/bench-url-log.cjs"
+fi
+
 export TS_NODE_PROJECT="$ROOT/tsconfig.json"
 # Load optional local search keys (Tavily, etc.) without changing cwd. The
 # bench model credential still arrives through --key, never through .env.
