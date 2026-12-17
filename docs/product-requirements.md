@@ -176,3 +176,5 @@
 2026-12-17 按老师要求重构 bench 提示词架构：system prompt 只保留通用角色、禁止记忆、检索工具使用和输出格式，删除 system 中的题型 playbook、格式结论和所有答案性提示；新增 `src/app/bench/instructions.ts`（通用 system + force-answer prompt）与 `src/app/bench/task-plan.ts`（`compositeSloganPlan` / `personResearchPlan` / `exactFactPlan` / `buildTaskPlan`，只按题目形状生成研究步骤并注入 user prompt）；`index.ts` 只做编排并 re-export；新增 `src/app/bench/README.md` 说明模块边界。测试新增“system prompt 不含答案/题型词”断言和 `buildTaskPlan` 选择测试。`npm run check && npm run build` 复查通过。
 
 2026-12-17 机械禁止记忆校验：`runBench` 在首轮结束后检查 session 事件里是否出现 `websearch`/`deep_search`/`webfetch` 的 `tool/call`；没有则用 `RESEARCH_REQUIRED_PROMPT` 再跑一轮强制检索；仍没有则抛错、返回 1、不输出 `<hb_result>`，拒绝凭记忆生成的答案。新增 `usedResearchTools()` 与 `requireResearch` 选项（离线测试可关），新增“无检索工具调用被拒绝”的测试用例；`npm run check` 103/103、`npm run build` 通过。
+
+2026-12-17 禁止跨轮次 Q&A 记忆（测试锁定）：审计确认 bench 进程不传 seed、不读 `.sessions`/旧 trace/仓库文档；bench preset 只注册 `websearch`/`deep_search`/`webfetch`/`write_file`，没有 `read_file`/shell/`load_fixture`。新增三条测试：1) bench preset 工具面只有 4 个；2) 在 cwd 写入含 `OLD_MEMORIZED_ANSWER_12345` 的旧 trace 后运行 `runBench`，模型消息中不含该答案且旧 trace 启动时被移出 cwd；3) task plan 输出不含任何答案词。`npm run check` 105/105、`npm run build` 通过。

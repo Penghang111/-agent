@@ -21,6 +21,14 @@ Harness Bench headless mode. One question per process; the Runner supplies
 prompt; if still none exists it rejects the answer, writes no `<hb_result>` and
 exits non-zero. Tests may disable this with `requireResearch: false`.
 
+## No cross-run memory
+
+Each bench process builds a fresh `Session` with no seed. The bench code never
+reads `.sessions`, previous traces, or repository documents; previous traces in
+the working directory are moved to an archive before the task starts. The bench
+preset exposes only `websearch`, `deep_search`, `webfetch` and `write_file`, so
+the agent has no local-file or shell bridge to any stored Q&A.
+
 ## Hard rule
 
 The system prompt must stay generic: no question answers, no benchmark entity

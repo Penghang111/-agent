@@ -440,7 +440,72 @@ void test('buildTaskPlan selects plans by question shape', () => {
     '10^27 和 10^-30 分别对应哪个英文词头、哪个 SI 符号？',
   )
   assert.ok(exact?.includes('精确事实'))
+  for (const term of ['UIUC', 'UIC', '伊利诺伊', '邵艾伦', '孙浩然', '王烁然']) {
+    assert.equal(composite?.includes(term), false, `plan leaked "${term}"`)
+  }
   assert.equal(buildTaskPlan('你好'), undefined)
+})
+
+void test('bench preset exposes only web research tools and write_file', () => {
+  const registry = createToolRegistry()
+  for (const createPlugin of getPreset('bench').tools) {
+    createPlugin().register(registry)
+  }
+  assert.deepEqual(
+    registry.list().map((tool) => tool.name).sort(),
+    ['deep_search', 'webfetch', 'websearch', 'write_file'],
+  )
+})
+
+void test('runBench does not load a previous answer from disk', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bench-no-memory-'))
+  const previousCwd = process.cwd()
+  const previousTmp = process.env.TMPDIR
+  try {
+    process.env.TMPDIR = root
+    process.chdir(root)
+    const oldAnswer = 'OLD_MEMORIZED_ANSWER_12345'
+    await writeFile(
+      join(root, 'dsh_trace_old.jsonl'),
+      `${JSON.stringify({ seq: 0, role: 'assistant', content: oldAnswer })}\n`,
+      'utf8',
+    )
+    let seen = ''
+    const llm = createLlmRuntime([
+      createScriptedLlmAdapter('deepseek', (request) => {
+        seen = JSON.stringify(request.messages)
+        return { text: 'new answer', finishReason: 'stop' }
+      }),
+    ])
+    const code = await runBench(
+      [
+        '--baseurl',
+        'https://bench.example/v1',
+        '--key',
+        SECRET,
+        'prompt',
+        '当前题目',
+      ],
+      {
+        llm,
+        requireResearch: false,
+        stdout: () => undefined,
+        stderr: () => undefined,
+      },
+    )
+    assert.equal(code, 0)
+    assert.equal(seen.includes(oldAnswer), false)
+    const oldTrace = await readFile(
+      join(root, 'dsh_trace_old.jsonl'),
+      'utf8',
+    ).catch(() => null)
+    assert.equal(oldTrace, null)
+  } finally {
+    process.chdir(previousCwd)
+    if (previousTmp === undefined) delete process.env.TMPDIR
+    else process.env.TMPDIR = previousTmp
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 void test('compositeSloganPlan splits quoted multi-part phrases only', () => {
