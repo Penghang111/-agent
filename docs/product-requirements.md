@@ -138,3 +138,5 @@
 ## 记录（bench 历史已清理）
 
 2026-12-17：按老师/用户要求，删除 bench 相关的历史题目、答案、run 结果与 trace 记录，不保存任何 Q&A 历史。bench 仅使用本题实时 websearch/deep_search/webfetch 结果作答，禁止跨轮次记忆；system prompt 保持题目无关，题型策略只在 task-plan 运行时生成。
+
+2026-12-17 防回写快照：为通用 system prompt 和三类通用 task plan 增加逐字快照测试，任何答案示例/题目诱导写回都会失败；同时确认仓库中已无旧版答案示例/题型诱导残留。`npm run check` 107/107、`npm run build` 通过。

@@ -58,7 +58,7 @@ export {
 } from './trace'
 export type { BenchTraceRecord, BenchTraceRole } from './trace'
 export { benchInstructions, FORCE_ANSWER_PROMPT } from './instructions'
-export { buildTaskPlan, compositeSloganPlan } from './task-plan'
+export { buildTaskPlan, compositeSloganPlan, exactFactPlan, personResearchPlan } from './task-plan'
 
 export const BENCH_TRACE_PREFIX = 'dsh_trace'
 export const DEFAULT_BENCH_MODEL = 'default'

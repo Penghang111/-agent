@@ -113,7 +113,8 @@ session → agent-loop → llm → agent
 - **bench 架构红线**：`src/app/bench/instructions.ts` 是通用 system prompt，
   禁止写题目答案、人物/机构实体名或题型 playbook；题型策略放
   `src/app/bench/task-plan.ts`，按题目形状生成并注入 user prompt。新增题型
-  只加 plan，不改 system。
+  只加 plan，不改 system。system prompt 与 task plan 有通用快照测试；任何
+  答案示例、题目诱导都不得写回，优化措辞必须显式更新快照并接受审查。
 
 - 遵守 `robots.txt`、只抓公开数据、控制请求频率、不绕过反爬、
   不碰登录态和个人信息；必要时改用公开数据集。

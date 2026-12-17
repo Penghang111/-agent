@@ -35,4 +35,6 @@ Q&A.
 The system prompt must stay generic: no question answers, no benchmark entity
 names, no per-question-type playbooks. Any question-shaped strategy belongs in
 `task-plan.ts`, is generated from the prompt at runtime, and is prepended to the
-task prompt — never baked into the system prompt.
+task prompt — never baked into the system prompt. Snapshot tests lock the
+generic system prompt and the generic task plans; optimization must not write
+answer examples or per-question inducements back into either text.
