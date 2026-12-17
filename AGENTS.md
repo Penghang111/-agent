@@ -108,6 +108,10 @@ session → agent-loop → llm → agent
   bench 的每道题都必须以本题的 websearch/deep_search/webfetch 结果为依据，
   至少检索一次，不得凭预训练知识直接作答或编造来源。题目 ground truth 与
   现行网页冲突时，如实报告冲突，不用历史答案覆盖搜索结果。
+- **bench 架构红线**：`src/app/bench/instructions.ts` 是通用 system prompt，
+  禁止写题目答案、人物/机构实体名或题型 playbook；题型策略放
+  `src/app/bench/task-plan.ts`，按题目形状生成并注入 user prompt。新增题型
+  只加 plan，不改 system。
 
 - 遵守 `robots.txt`、只抓公开数据、控制请求频率、不绕过反爬、
   不碰登录态和个人信息；必要时改用公开数据集。

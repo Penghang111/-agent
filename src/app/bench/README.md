@@ -1,0 +1,22 @@
+# bench module
+
+Harness Bench headless mode. One question per process; the Runner supplies
+`--baseurl`, `--key` and `prompt`; stdout carries one `<hb_result>` block.
+
+## Architecture
+
+| File | Responsibility |
+| --- | --- |
+| `args.ts` | Parse the six protocol arguments and build the endpoint URL. |
+| `instructions.ts` | Generic, question-agnostic system prompt and force-answer prompt. |
+| `task-plan.ts` | Runtime plans derived only from question shape (composite slogan / person / exact fact). Never answers. |
+| `trace.ts` | Trace projection, attachment/key redaction and JSONL serialization. |
+| `result.ts` | `<hb_result>` formatting and output-file collection. |
+| `index.ts` | Orchestrator: clean previous task state, resolve model/adapter, image pre-analysis, answer guard, run, trace and result. |
+
+## Hard rule
+
+The system prompt must stay generic: no question answers, no benchmark entity
+names, no per-question-type playbooks. Any question-shaped strategy belongs in
+`task-plan.ts`, is generated from the prompt at runtime, and is prepended to the
+task prompt — never baked into the system prompt.

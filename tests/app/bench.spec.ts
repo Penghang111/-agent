@@ -24,6 +24,8 @@ import {
 import type { LlmRequest, SessionEvent } from '../../src/index'
 import {
   BENCH_FORCE_ANSWER_AFTER,
+  benchInstructions,
+  buildTaskPlan,
   collectBenchOutputs,
   compositeSloganPlan,
   formatBenchResult,
@@ -400,6 +402,45 @@ void test('bench outputs include only readable files written by successful tools
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+void test('system instructions stay question-agnostic', () => {
+  const text = benchInstructions(new Date('2026-12-14T00:00:00Z'))
+  for (const term of [
+    'UIUC',
+    'UIC',
+    '伊利诺伊',
+    '邵艾伦',
+    '孙浩然',
+    '薄肌',
+    '周礼',
+    '考工记',
+    'ronna',
+    'quecto',
+    '21,477',
+    '5,733',
+    '学历',
+    '学校',
+    '组合口号',
+    '金额',
+    '书名',
+    '符号',
+  ]) {
+    assert.equal(text.includes(term), false, `system prompt leaked "${term}"`)
+  }
+})
+
+void test('buildTaskPlan selects plans by question shape', () => {
+  const composite = buildTaskPlan(
+    '"喝大水 练薄肌 睡大觉" 这个网络观点最早提出者的学历',
+  )
+  assert.ok(composite?.includes('组合口号'))
+  assert.ok(composite?.includes('人物信息'))
+  const exact = buildTaskPlan(
+    '10^27 和 10^-30 分别对应哪个英文词头、哪个 SI 符号？',
+  )
+  assert.ok(exact?.includes('精确事实'))
+  assert.equal(buildTaskPlan('你好'), undefined)
 })
 
 void test('compositeSloganPlan splits quoted multi-part phrases only', () => {
