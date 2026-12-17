@@ -3,7 +3,8 @@
  *
  * Runner starts each task in an isolated temporary working directory. Bench
  * tasks are time- and token-bounded, so this preset exposes only:
- *   - websearch (Tavily/360, 3 results, 5s per backend)
+ *   - websearch (Tavily only; 360 is intentionally omitted because the Runner
+ *     inspection proxy fails TLS verification for www.so.com and aborts tasks)
  *   - deep_search (search content only; never fetches arbitrary third-party pages)
  *   - webfetch (kept for explicit official-page fetches; the precheck requires it)
  *   - write_file (answer files in the task cwd)
@@ -22,7 +23,6 @@ import type { ToolDefinition } from '../../core/tools'
 import { createDeepSearchPlugin } from '../../plugins/deepsearch'
 import { createWriteFileTool } from '../../plugins/file'
 import {
-  createSo360Backend,
   createTavilyBackend,
   createWebsearchPlugin,
 } from '../../plugins/websearch'
@@ -139,7 +139,6 @@ function createBenchSearchPlugin(): ToolPlugin {
         maxContentChars: BENCH_TAVILY_MAX_CONTENT_CHARS,
         includeAnswer: true,
       }),
-      createSo360Backend(),
     ],
     defaultLimit: BENCH_WEBSEARCH_LIMIT,
     maxLimit: BENCH_WEBSEARCH_LIMIT,

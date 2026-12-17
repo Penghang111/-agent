@@ -135,8 +135,9 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 - `dsh` 优先使用本机 Node 24+ 运行时（`/root/autodl-tmp/node-v24*/bin/node`）：
   Runner 设置的 `HTTP(S)_PROXY`、`NODE_USE_ENV_PROXY=1` 和 `NODE_EXTRA_CA_CERTS`
   由 Node 原生处理；Node <24 才回落到 `bench-proxy.cjs`（undici ProxyAgent）；
-- 使用 `bench` preset：websearch（Tavily/360，默认且**硬上限 3 条**、单后端 5s；
-  Tavily 正文 1200 字、自动摘要仅作线索）、deep_search（硬上限 2 条结果、每条 1500 字、
+- 使用 `bench` preset：websearch（Tavily，默认且**硬上限 3 条**、单后端 5s；
+  正文 1200 字、自动摘要仅作线索；不使用 360 后端——Runner 临时代理对 www.so.com 的
+  TLS 校验会中止整题）、deep_search（硬上限 2 条结果、每条 1500 字、
   总 4000 字，只返回搜索内容/摘要、不抓取第三方页面）、webfetch（仅当题目明确要求“网页抓取工具/打开原文”时启用，预检题会启用；正式题禁用，只用搜索返回内容）
   和锁定当前工作目录的 `write_file`；不挂 crawler/read_file/DDG/HN（Runner anticheat 会在
   目标 HTTPS 证书验证失败时中止整题，所以 deep_search 不抓第三方页面）；

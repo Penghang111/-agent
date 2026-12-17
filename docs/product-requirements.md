@@ -156,3 +156,5 @@
 2026-12-17 清理提示词优化规则：按要求把 system prompt 精简为仅身份/日期、基于本题检索结果不凭记忆、只用本次会话结果、按题目要求作答；删除 `src/app/bench/task-plan.ts` 及所有按题型注入的研究套路/格式调优规则；更新快照/文档/AGENTS 红线。后续优化只允许改代码、工具和机械校验，不再往 system 或 user prompt 写调优规则。
 
 2026-12-17 恢复正确率的代码层调整（不改提示词）：Q5 trace 显示第 6 次搜索“邵艾伦 学历”被工具预算 5 拦截，导致答成孙浩然/学校未确认。将 `BENCH_TOOL_BUDGET` 5→8、`BENCH_FORCE_ANSWER_AFTER` 5→6；禁用状态下的 webfetch 尝试不再消耗预算；保持 tavily+so360 搜索与 deep_search 内容能力。
+
+2026-12-17 定位并修复间歇性 HTTPS 失败：开启 URL 诊断日志后，失败前最后一条请求为 `https://www.so.com/s?...`（360 搜索后端）；Tavily 返回不足 3 条时 websearch 聚合会回落到 so360，Runner 临时代理对该目标 TLS 校验失败会中止整题（预检和正式题都可能触发）。bench preset 的 websearch 改为仅使用 Tavily，移除 so360 后备；提示词不变。
