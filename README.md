@@ -127,10 +127,13 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 - 模型名优先取 `DSH_BENCH_MODEL`，否则尝试 `GET <baseurl>/models` 取第一个；
   两者都没有时使用 `default`（平台代理若固定模型会忽略该字段）；
 - 提示词里的 Markdown 图片附件先做一次非流式视觉预处理：提取可见文字、人物/作品/
-  梗图出处、日期和 3 条搜索词；主循环随后只带文本走流式，避免每步重复发送图片；
-- bench 主循环固定 `temperature: 0`；题目问“最早/首次”时要求按可核实时间排序，
-  避免在多个相关人物之间摇摆；第 8 次模型调用起自动去掉工具、强制两行作答，
-  防止 `maxSteps` 耗尽后没有答案；
+  梗图出处、日期和 3 条搜索词；主循环只带文本走非流式（平台网关返回完整 JSON），
+  避免每步重复发送图片；
+- bench 主循环固定 `temperature: 0`；第 5 次模型调用后自动去掉工具、强制两行作答
+  （`BENCH_FORCE_ANSWER_AFTER=5`），防止 `maxSteps` 耗尽后没有答案；
+- `dsh` 优先使用本机 Node 24+ 运行时（`/root/autodl-tmp/node-v24*/bin/node`）：
+  Runner 设置的 `HTTP(S)_PROXY`、`NODE_USE_ENV_PROXY=1` 和 `NODE_EXTRA_CA_CERTS`
+  由 Node 原生处理；Node <24 才回落到 `bench-proxy.cjs`（undici ProxyAgent）；
 - 使用 `bench` preset：websearch（Tavily/360，默认且**硬上限 3 条**、单后端 5s；
   Tavily 正文 1200 字、自动摘要仅作线索）、deep_search（2 页、每页 1500 字、总 4000）、
   webfetch（3000 字、6s）和锁定当前工作目录的 `write_file`；不挂 crawler/read_file/DDG/HN；

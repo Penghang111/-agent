@@ -149,6 +149,10 @@ session → agent-loop → llm → agent
 
 ## 10. 当前已知事项
 
+- bench 运行环境：`dsh` 优先使用 `/root/autodl-tmp/node-v24.24.0-linux-x64/bin/node`（Node 24+）；
+  Node 24+ 原生处理 Runner 的 `HTTP(S)_PROXY` / `NODE_USE_ENV_PROXY=1` /
+  `NODE_EXTRA_CA_CERTS`；Node <24 才回落到 `bench-proxy.cjs` + undici ProxyAgent。
+
 - `agent.md` 是项目自带的维护说明（架构、核心不变量、扩展方式、验收标准），
   内容有效、**不是 AI 自动加载的指令文件**，保留不要删。
 - `docs/product-requirements.md` 是任务台账，`README.md` 是对外说明，三者与代码同步维护。

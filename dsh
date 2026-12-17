@@ -25,12 +25,34 @@ if [ ! -f "$REGISTER/index.js" ]; then
   exit 1
 fi
 
-# Harness Bench sets HTTPS_PROXY; Node 22's fetch ignores it without help.
-if [ -n "${HTTPS_PROXY:-}${HTTP_PROXY:-}" ] && [ -f "$ROOT/bench-proxy.cjs" ]; then
-  export NODE_OPTIONS="${NODE_OPTIONS:-} --require $ROOT/bench-proxy.cjs"
+# Prefer a local Node 24+ runtime. The Runner sets NODE_USE_ENV_PROXY=1, which
+# Node 24+ honors natively for HTTP_PROXY/HTTPS_PROXY and NODE_EXTRA_CA_CERTS.
+NODE_BIN="${DSH_NODE_BIN:-}"
+if [ -z "$NODE_BIN" ]; then
+  for candidate in \
+    /root/autodl-tmp/node-v24.24.0-linux-x64/bin/node \
+    /root/autodl-tmp/node-v24*/bin/node; do
+    if [ -x "$candidate" ]; then
+      NODE_BIN="$candidate"
+      break
+    fi
+  done
+fi
+if [ -z "$NODE_BIN" ]; then
+  NODE_BIN="$(command -v node)"
+fi
+NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+
+if [ -n "${HTTPS_PROXY:-}${HTTP_PROXY:-}" ]; then
+  if [ "$NODE_MAJOR" -ge 24 ]; then
+    export NODE_USE_ENV_PROXY=1
+  elif [ -f "$ROOT/bench-proxy.cjs" ]; then
+    # Node <24 fallback: route global fetch through undici ProxyAgent.
+    export NODE_OPTIONS="${NODE_OPTIONS:-} --require $ROOT/bench-proxy.cjs"
+  fi
 fi
 
 export TS_NODE_PROJECT="$ROOT/tsconfig.json"
 # Load optional local search keys (Tavily, etc.) without changing cwd. The
 # bench model credential still arrives through --key, never through .env.
-exec node --env-file-if-exists="$ROOT/.env" -r "$REGISTER" "$ROOT/src/main.ts" "$@"
+exec "$NODE_BIN" --env-file-if-exists="$ROOT/.env" -r "$REGISTER" "$ROOT/src/main.ts" "$@"
