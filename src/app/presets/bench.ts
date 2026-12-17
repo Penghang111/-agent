@@ -111,6 +111,7 @@ export const benchPreset: Preset = {
  */
 function createBenchSearchPlugin(): ToolPlugin {
   const budget = { used: 0 }
+  let pageFetchCalls = 0
   const rawWebfetch = createWebfetchPlugin({
     maxChars: BENCH_WEBFETCH_MAX_CHARS,
     maxCharsLimit: BENCH_WEBFETCH_MAX_CHARS_LIMIT,
@@ -130,6 +131,10 @@ function createBenchSearchPlugin(): ToolPlugin {
           'webfetch 已禁用：本题没有明确要求抓取原文，请使用 websearch/deep_search 返回的内容',
         )
       }
+      if (pageFetchCalls >= 2) {
+        throw new Error('webfetch 本题最多执行 2 次，请根据已有内容作答')
+      }
+      pageFetchCalls += 1
       return budgetedWebfetch.execute(input, context)
     },
   }

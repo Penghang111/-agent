@@ -131,7 +131,8 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
   避免每步重复发送图片；
 - bench 主循环固定 `temperature: 0`；第 6 次模型调用后自动去掉工具、强制作答
   （`BENCH_FORCE_ANSWER_AFTER=6`）；研究类工具预算是 8 次（`BENCH_TOOL_BUDGET=8`），
-  被禁用的 webfetch 尝试不占用预算；
+  被禁用的 webfetch 尝试不占用预算；对显式要求网页抓取的任务（启动预检）缩短链路：
+  主循环最多 3 次模型调用/20s 时限、webfetch 最多 2 次、maxSteps 5；图片预处理超时 20s；
 - `dsh` 优先使用本机 Node 24+ 运行时（`/root/autodl-tmp/node-v24*/bin/node`）：
   Runner 设置的 `HTTP(S)_PROXY`、`NODE_USE_ENV_PROXY=1` 和 `NODE_EXTRA_CA_CERTS`
   由 Node 原生处理；Node <24 才回落到 `bench-proxy.cjs`（undici ProxyAgent）；

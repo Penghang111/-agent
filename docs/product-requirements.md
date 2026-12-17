@@ -158,3 +158,5 @@
 2026-12-17 恢复正确率的代码层调整（不改提示词）：Q5 trace 显示第 6 次搜索“邵艾伦 学历”被工具预算 5 拦截，导致答成孙浩然/学校未确认。将 `BENCH_TOOL_BUDGET` 5→8、`BENCH_FORCE_ANSWER_AFTER` 5→6；禁用状态下的 webfetch 尝试不再消耗预算；保持 tavily+so360 搜索与 deep_search 内容能力。
 
 2026-12-17 定位并修复间歇性 HTTPS 失败：开启 URL 诊断日志后，失败前最后一条请求为 `https://www.so.com/s?...`（360 搜索后端）；Tavily 返回不足 3 条时 websearch 聚合会回落到 so360，Runner 临时代理对该目标 TLS 校验失败会中止整题（预检和正式题都可能触发）。bench preset 的 websearch 改为仅使用 Tavily，移除 so360 后备；提示词不变。
+
+2026-12-17 预检链路缩短（老师反馈链路过长）：URL 日志显示预检耗时约 50s、图片预处理 10s 超时后主循环反复带图请求、主循环 5 次调用 + 3 次 RFC 抓取。代码层调整：图片预处理超时 10s→20s；对显式要求网页抓取的任务（预检）主循环 withAnswerGuard maxCalls=3、maxDurationMs=20s、maxSteps=5，webfetch 最多 2 次；正式题维持 maxCalls=6/研究工具 8 次。

@@ -141,7 +141,8 @@ export async function runBench(
     return 1
   }
 
-  setBenchPageFetchAllowed(promptRequestsPageFetch(args.prompt))
+  const pageFetchRequested = promptRequestsPageFetch(args.prompt)
+  setBenchPageFetchAllowed(pageFetchRequested)
 
   const model =
     options.llm === undefined
@@ -161,7 +162,14 @@ export async function runBench(
         includeImageAttachments: true,
         forceNonStreaming: true,
       })
-      llm = createLlmRuntime([withAnswerGuard(adapter)])
+      llm = createLlmRuntime([
+        withAnswerGuard(
+          adapter,
+          pageFetchRequested
+            ? { maxCalls: 3, maxDurationMs: 20_000 }
+            : { maxDurationMs: 150_000 },
+        ),
+      ])
     } catch (error) {
       err(`bench: ${redactSecret(errorMessage(error), args.apiKey)}\n`)
       return 1
@@ -181,7 +189,7 @@ export async function runBench(
     runtime = createRuntime(config, {
       llm,
       instructions: benchInstructions(),
-      maxSteps: BENCH_MAX_STEPS,
+      maxSteps: pageFetchRequested ? 5 : BENCH_MAX_STEPS,
       temperature: 0,
     })
   } catch (error) {
@@ -248,7 +256,7 @@ export async function runBench(
   return 0
 }
 
-const IMAGE_ANALYSIS_TIMEOUT_MS = 10_000
+const IMAGE_ANALYSIS_TIMEOUT_MS = 20_000
 const IMAGE_ANALYSIS_MAX_CHARS = 1_500
 
 const IMAGE_ANALYSIS_PROMPT =
@@ -321,13 +329,26 @@ async function prepareBenchPrompt(
  * After BENCH_FORCE_ANSWER_AFTER model calls, tools are removed and a final
  * user instruction is appended so the next call can only produce text.
  */
-export function withAnswerGuard(adapter: LlmAdapter): LlmAdapter {
+export interface AnswerGuardOptions {
+  readonly maxCalls?: number
+  readonly maxDurationMs?: number
+}
+
+export function withAnswerGuard(
+  adapter: LlmAdapter,
+  options: AnswerGuardOptions = {},
+): LlmAdapter {
+  const maxCalls = options.maxCalls ?? BENCH_FORCE_ANSWER_AFTER
+  const maxDurationMs = options.maxDurationMs ?? Number.POSITIVE_INFINITY
   let calls = 0
+  let startedAt: number | undefined
   return {
     provider: adapter.provider,
     async *stream(request, signal) {
       calls += 1
-      if (calls <= BENCH_FORCE_ANSWER_AFTER) {
+      if (startedAt === undefined) startedAt = Date.now()
+      const expired = Date.now() - startedAt > maxDurationMs
+      if (calls <= maxCalls && !expired) {
         yield* adapter.stream(request, signal)
         return
       }
