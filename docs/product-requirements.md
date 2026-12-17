@@ -148,3 +148,5 @@
 2026-12-17 去掉 bench 第三方页面抓取：Runner anticheat 会在任意目标 HTTPS 证书验证失败时中止整题（实测 `people.com.cn` 证书过期、`www.zqrb.cn` 443 超时、`www.yeeyi.com` 443 超时等都可能出现在搜索结果里）。`deep_search` 新增 `allowPageFetch:false`，bench preset 下只用搜索内容/摘要、不 webfetch 第三方页面；保留 `webfetch`（Runner 预检题明确要求网页抓取工具），仅让 deep_search 不抓第三方页面；提示词与 task plan 恢复 webfetch 说明。`npm run check` / `npm run build` 复查。
 
 2026-12-17 预检要求 webfetch：预检题会明确要求“用网页抓取工具打开原文”，移除 webfetch 会导致预检无法完成而 60s 超时。已恢复 bench 的 webfetch 工具与提示词说明；保留 deep_search `allowPageFetch:false`，避免 deep_search 抓取第三方页面。工具面为 websearch/deep_search/webfetch/write_file。
+
+2026-12-17 webfetch 范围收敛：generic system prompt 改为优先使用 websearch/deep_search 返回的正文/摘要，只有题目明确要求抓取原文或确需官方/一手来源时才用 webfetch，禁止用 webfetch 抓第三方搜索结果页（预检题明确要求 webfetch，仍可正常使用）。

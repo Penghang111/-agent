@@ -136,7 +136,7 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
   由 Node 原生处理；Node <24 才回落到 `bench-proxy.cjs`（undici ProxyAgent）；
 - 使用 `bench` preset：websearch（Tavily/360，默认且**硬上限 3 条**、单后端 5s；
   Tavily 正文 1200 字、自动摘要仅作线索）、deep_search（硬上限 2 条结果、每条 1500 字、
-  总 4000 字，只返回搜索内容/摘要、不抓取第三方页面）、webfetch（保留用于预检和显式官方原文抓取）
+  总 4000 字，只返回搜索内容/摘要、不抓取第三方页面）、webfetch（仅题目明确要求抓取原文或官方/一手来源时使用，不抓第三方搜索结果页）
   和锁定当前工作目录的 `write_file`；不挂 crawler/read_file/DDG/HN（Runner anticheat 会在
   目标 HTTPS 证书验证失败时中止整题，所以 deep_search 不抓第三方页面）；
 - `dsh` 会加载仓库 `.env`，因此 bench 可使用本机 `TAVILY_API_KEY`；模型临时凭据仍只
