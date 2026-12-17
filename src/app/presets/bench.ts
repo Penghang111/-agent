@@ -118,6 +118,9 @@ function createBenchSearchPlugin(): ToolPlugin {
     defaultLimit: BENCH_DEEP_SEARCH_LIMIT,
     defaultPerResultChars: BENCH_DEEP_SEARCH_PER_RESULT_CHARS,
     defaultMaxTotalChars: BENCH_DEEP_SEARCH_MAX_TOTAL_CHARS,
+    maxLimit: BENCH_DEEP_SEARCH_LIMIT,
+    maxPerResultChars: BENCH_DEEP_SEARCH_PER_RESULT_CHARS,
+    maxMaxTotalChars: BENCH_DEEP_SEARCH_MAX_TOTAL_CHARS,
   }).tool
 
   const budget = { used: 0 }

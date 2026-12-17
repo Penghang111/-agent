@@ -68,6 +68,10 @@ export interface DeepSearchToolOptions {
   readonly defaultLimit?: number
   readonly defaultPerResultChars?: number
   readonly defaultMaxTotalChars?: number
+  /** Hard caps; default to the global MAX_* limits. */
+  readonly maxLimit?: number
+  readonly maxPerResultChars?: number
+  readonly maxMaxTotalChars?: number
 }
 
 interface SearchHit {
@@ -80,20 +84,35 @@ interface SearchHit {
 export function createDeepSearchTool(
   options: DeepSearchToolOptions = {},
 ): ToolDefinition {
+  const maxLimit = clamp(
+    options.maxLimit ?? MAX_DEEP_SEARCH_LIMIT,
+    1,
+    MAX_DEEP_SEARCH_LIMIT,
+  )
+  const maxPerResultChars = clamp(
+    options.maxPerResultChars ?? MAX_PER_RESULT_CHARS,
+    1,
+    MAX_PER_RESULT_CHARS,
+  )
+  const maxMaxTotalChars = clamp(
+    options.maxMaxTotalChars ?? MAX_MAX_TOTAL_CHARS,
+    1,
+    MAX_MAX_TOTAL_CHARS,
+  )
   const limit = clamp(
     options.defaultLimit ?? DEFAULT_DEEP_SEARCH_LIMIT,
     1,
-    MAX_DEEP_SEARCH_LIMIT,
+    maxLimit,
   )
   const perResultChars = clamp(
     options.defaultPerResultChars ?? DEFAULT_PER_RESULT_CHARS,
     1,
-    MAX_PER_RESULT_CHARS,
+    maxPerResultChars,
   )
   const maxTotalChars = clamp(
     options.defaultMaxTotalChars ?? DEFAULT_MAX_TOTAL_CHARS,
     1,
-    MAX_MAX_TOTAL_CHARS,
+    maxMaxTotalChars,
   )
 
   const websearch =
@@ -122,23 +141,23 @@ export function createDeepSearchTool(
         limit: {
           type: 'integer',
           minimum: 1,
-          maximum: MAX_DEEP_SEARCH_LIMIT,
+          maximum: maxLimit,
           default: limit,
-          description: `Results to open (default ${limit}, max ${MAX_DEEP_SEARCH_LIMIT}).`,
+          description: `Results to open (default ${limit}, max ${maxLimit}).`,
         },
         perResultChars: {
           type: 'integer',
           minimum: 1,
-          maximum: MAX_PER_RESULT_CHARS,
+          maximum: maxPerResultChars,
           default: perResultChars,
-          description: `Max chars per page (default ${perResultChars}, max ${MAX_PER_RESULT_CHARS}).`,
+          description: `Max chars per page (default ${perResultChars}, max ${maxPerResultChars}).`,
         },
         maxTotalChars: {
           type: 'integer',
           minimum: 1,
-          maximum: MAX_MAX_TOTAL_CHARS,
+          maximum: maxMaxTotalChars,
           default: maxTotalChars,
-          description: `Max chars across all pages (default ${maxTotalChars}, max ${MAX_MAX_TOTAL_CHARS}).`,
+          description: `Max chars across all pages (default ${maxTotalChars}, max ${maxMaxTotalChars}).`,
         },
       },
       required: ['query'],
@@ -159,16 +178,16 @@ export function createDeepSearchTool(
         input.maxTotalChars,
         maxTotalChars,
       )
-      const effectiveLimit = clamp(requestedLimit, 1, MAX_DEEP_SEARCH_LIMIT)
+      const effectiveLimit = clamp(requestedLimit, 1, maxLimit)
       const effectivePerResult = clamp(
         requestedPerResult,
         1,
-        MAX_PER_RESULT_CHARS,
+        maxPerResultChars,
       )
       const effectiveMaxTotal = clamp(
         requestedMaxTotal,
         1,
-        MAX_MAX_TOTAL_CHARS,
+        maxMaxTotalChars,
       )
 
       throwIfAborted(ctx.signal)

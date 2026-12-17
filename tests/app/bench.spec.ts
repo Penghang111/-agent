@@ -494,6 +494,16 @@ void test('bench preset exposes only web research tools and write_file', () => {
     registry.list().map((tool) => tool.name).sort(),
     ['deep_search', 'webfetch', 'websearch', 'write_file'],
   )
+  const params = registry.get('deep_search')?.parameters as {
+    properties?: {
+      limit?: { maximum?: number }
+      perResultChars?: { maximum?: number }
+      maxTotalChars?: { maximum?: number }
+    }
+  }
+  assert.equal(params.properties?.limit?.maximum, 2)
+  assert.equal(params.properties?.perResultChars?.maximum, 1500)
+  assert.equal(params.properties?.maxTotalChars?.maximum, 4000)
 })
 
 void test('runBench does not load a previous answer from disk', async () => {
