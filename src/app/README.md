@@ -46,8 +46,8 @@ bench 模式由 `isBenchInvocation()` 在普通 `parseArgs()` 之前分流，因
 - prompt：stdout 只有最终回答正文；错误与诊断信息只走 stderr。
 - bench：stdout 只有一组 `<hb_result>{answer,outputs,trace}</hb_result>`；轨迹写到
   当前工作目录的 `dsh_trace_<timestamp>_<pid>.jsonl`（每题一个文件，已被
-  `.gitignore` 忽略）。每题启动前先把上一题的 `dsh_trace*.jsonl` 移到
-  `/tmp/dsh-bench-traces/` 归档，当前工作目录保持干净；模型只使用本题会话内的
+  `.gitignore` 忽略）。每题启动前直接删除上一题的 `dsh_trace*.jsonl`，不保留
+  历史 trace 或答案，当前工作目录保持干净；模型只使用本题会话内的
   搜索结果，不读取上一题的轨迹或答案。**明确禁止记忆**：不得凭预训练知识直接
   回答，所有事实必须由本题检索结果支撑，每题至少检索一次；本题没有
   websearch/deep_search/webfetch 调用会被强制重检，仍无则拒绝提交。临时 key 会从轨迹和

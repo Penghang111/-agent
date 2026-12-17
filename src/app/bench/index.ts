@@ -9,13 +9,11 @@
 
 import {
   appendFileSync,
-  mkdirSync,
   readdirSync,
-  renameSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import {
   createLlmMessage,
   createLlmRuntime,
@@ -93,12 +91,13 @@ export interface BenchRunOptions {
 }
 
 /**
- * Move traces from earlier tasks out of the working directory.
+ * Delete traces from earlier tasks before this task starts.
  *
- * Each task must start with no reusable search output. The archive keeps the
- * old file for post-run analysis without exposing it to this task's tools.
+ * No historical answer or trace is kept: the Runner reads the current task's
+ * trace while the process is alive, and the next task removes it before
+ * starting. Cleanup must never block the current task.
  */
-function archivePreviousTraces(): void {
+function clearPreviousTraces(): void {
   const cwd = process.cwd()
   let files: string[]
   try {
@@ -106,17 +105,13 @@ function archivePreviousTraces(): void {
   } catch {
     return
   }
-  const previous = files.filter((file) => /^dsh_trace.*\.jsonl$/.test(file))
-  if (previous.length === 0) return
-  const archiveDir = join(tmpdir(), 'dsh-bench-traces')
-  try {
-    mkdirSync(archiveDir, { recursive: true })
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    for (const file of previous) {
-      renameSync(join(cwd, file), join(archiveDir, `${stamp}-${file}`))
+  for (const file of files) {
+    if (!/^dsh_trace.*\.jsonl$/.test(file)) continue
+    try {
+      unlinkSync(resolve(cwd, file))
+    } catch {
+      // Ignore unlink failures; this task writes a unique trace name.
     }
-  } catch {
-    // Cleanup must never block the task; this task writes a unique trace name.
   }
 }
 
@@ -130,7 +125,7 @@ export async function runBench(
   argv: readonly string[],
   options: BenchRunOptions = {},
 ): Promise<number> {
-  archivePreviousTraces()
+  clearPreviousTraces()
   const out = options.stdout ?? ((text: string) => process.stdout.write(text))
   const err = options.stderr ?? ((text: string) => process.stderr.write(text))
   const env = options.env ?? process.env

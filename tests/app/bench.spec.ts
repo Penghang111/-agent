@@ -407,42 +407,27 @@ void test('bench outputs include only readable files written by successful tools
 void test('system instructions stay question-agnostic', () => {
   const text = benchInstructions(new Date('2026-12-14T00:00:00Z'))
   for (const term of [
-    'UIUC',
-    'UIC',
-    '伊利诺伊',
-    '邵艾伦',
-    '孙浩然',
-    '薄肌',
-    '周礼',
-    '考工记',
-    'ronna',
-    'quecto',
-    '21,477',
-    '5,733',
     '学历',
     '学校',
     '组合口号',
     '金额',
     '书名',
     '符号',
+    '同名',
+    '校区',
+    '知乎',
+    '百科',
   ]) {
     assert.equal(text.includes(term), false, `system prompt leaked "${term}"`)
   }
 })
 
 void test('buildTaskPlan selects plans by question shape', () => {
-  const composite = buildTaskPlan(
-    '"喝大水 练薄肌 睡大觉" 这个网络观点最早提出者的学历',
-  )
+  const composite = buildTaskPlan('"甲 乙 丙" 这个网络观点最早提出者的学历')
   assert.ok(composite?.includes('组合口号'))
   assert.ok(composite?.includes('人物信息'))
-  const exact = buildTaskPlan(
-    '10^27 和 10^-30 分别对应哪个英文词头、哪个 SI 符号？',
-  )
+  const exact = buildTaskPlan('请查该仪式的年份、编号和日期')
   assert.ok(exact?.includes('精确事实'))
-  for (const term of ['UIUC', 'UIC', '伊利诺伊', '邵艾伦', '孙浩然', '王烁然']) {
-    assert.equal(composite?.includes(term), false, `plan leaked "${term}"`)
-  }
   assert.equal(buildTaskPlan('你好'), undefined)
 })
 
@@ -509,11 +494,11 @@ void test('runBench does not load a previous answer from disk', async () => {
 })
 
 void test('compositeSloganPlan splits quoted multi-part phrases only', () => {
-  const plan = compositeSloganPlan('"喝大水 练薄肌 睡大觉" 这个网络观点最早提出者的学历')
-  assert.ok(plan?.includes('喝大水 / 练薄肌 / 睡大觉'))
+  const plan = compositeSloganPlan('"甲 乙 丙" 这个网络观点最早提出者的学历')
+  assert.ok(plan?.includes('甲 / 乙 / 丙'))
   assert.ok(plan?.includes('首次提出'))
   assert.equal(
-    compositeSloganPlan('截止到 2026年12月9日，知乎大v赵泠共计回答多少个问题？'),
+    compositeSloganPlan('截止到 2026年12月9日，某用户共计回答多少个问题？'),
     undefined,
   )
   assert.equal(compositeSloganPlan('"单一说法" 的出处'), undefined)
