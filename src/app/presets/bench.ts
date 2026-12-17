@@ -5,12 +5,13 @@
  * tasks are time- and token-bounded, so this preset exposes only:
  *   - websearch (Tavily/360, 3 results, 5s per backend)
  *   - deep_search (search content only; never fetches arbitrary third-party pages)
+ *   - webfetch (kept for explicit official-page fetches; the precheck requires it)
  *   - write_file (answer files in the task cwd)
  *
  * The Runner's anticheat aborts an entire task when any target HTTPS fetch
  * fails certificate verification. Bench deep_search therefore returns search
- * snippets/content instead of fetching result pages, and the standalone
- * webfetch tool is intentionally not registered.
+ * snippets/content instead of fetching result pages; explicit webfetch remains
+ * available because the Runner's precheck prompt asks for it.
  *
  * Raw crawler tools, read_file, DuckDuckGo and Hacker News are intentionally
  * absent: their descriptions and large outputs increase every step's context
@@ -86,7 +87,7 @@ export const BENCH_FILE_EXTENSIONS: readonly string[] = [
 export const benchPreset: Preset = {
   id: BENCH_PRESET_ID,
   description:
-    'Harness Bench: bounded websearch/deep_search (search content only) plus cwd-scoped write_file.',
+    'Harness Bench: bounded websearch/deep_search (search content only), explicit webfetch and cwd-scoped write_file.',
   tools: [
     () => createBenchSearchPlugin(),
     () => createBenchWritePlugin(),
@@ -132,6 +133,7 @@ function createBenchSearchPlugin(): ToolPlugin {
   const budgeted = [
     withToolBudget(websearch, budget, BENCH_TOOL_BUDGET),
     withToolBudget(deepSearch, budget, BENCH_TOOL_BUDGET),
+    withToolBudget(webfetch, budget, BENCH_TOOL_BUDGET),
   ]
 
   return {

@@ -145,4 +145,6 @@
 
 2026-12-17 预检超时/耗时修复：图片预处理超时 `IMAGE_ANALYSIS_TIMEOUT_MS` 25s→10s，超时仍回退主循环；`deep_search` 增加 `maxLimit`/`maxPerResultChars`/`maxMaxTotalChars` 硬上限，bench preset 固定最多 2 页、每页 1500 字、总 4000 字（此前只是默认值，模型可传 4 页/5000 字/18000 字）。测试锁定 bench deep_search schema 最大值；Node 22/24 下 check 107/107、build 通过。
 
-2026-12-17 去掉 bench 第三方页面抓取：Runner anticheat 会在任意目标 HTTPS 证书验证失败时中止整题（实测 `people.com.cn` 证书过期、`www.zqrb.cn` 443 超时、`www.yeeyi.com` 443 超时等都可能出现在搜索结果里）。`deep_search` 新增 `allowPageFetch:false`，bench preset 下只用搜索内容/摘要、不 webfetch 第三方页面；移除独立 `webfetch` 工具，bench 工具面变为 websearch/deep_search/write_file；提示词与 task plan 同步去掉 webfetch。`npm run check` / `npm run build` 复查。
+2026-12-17 去掉 bench 第三方页面抓取：Runner anticheat 会在任意目标 HTTPS 证书验证失败时中止整题（实测 `people.com.cn` 证书过期、`www.zqrb.cn` 443 超时、`www.yeeyi.com` 443 超时等都可能出现在搜索结果里）。`deep_search` 新增 `allowPageFetch:false`，bench preset 下只用搜索内容/摘要、不 webfetch 第三方页面；保留 `webfetch`（Runner 预检题明确要求网页抓取工具），仅让 deep_search 不抓第三方页面；提示词与 task plan 恢复 webfetch 说明。`npm run check` / `npm run build` 复查。
+
+2026-12-17 预检要求 webfetch：预检题会明确要求“用网页抓取工具打开原文”，移除 webfetch 会导致预检无法完成而 60s 超时。已恢复 bench 的 webfetch 工具与提示词说明；保留 deep_search `allowPageFetch:false`，避免 deep_search 抓取第三方页面。工具面为 websearch/deep_search/webfetch/write_file。

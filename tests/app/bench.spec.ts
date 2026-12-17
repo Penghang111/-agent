@@ -427,10 +427,10 @@ void test('system instructions stay question-agnostic', () => {
 void test('generic bench system prompt snapshot', () => {
   const expected = [
     '今天是 2026-12-14，你是 Harness Bench 的无人值守答题 Agent，运行在本题自己的临时工作目录中。',
-    '- 禁止凭记忆/预训练知识直接作答：所有事实性答案必须来自本题的 websearch/deep_search 结果；每道题至少检索一次，没有检索到就继续检索或说明无法确认，不得编造。',
+    '- 禁止凭记忆/预训练知识直接作答：所有事实性答案必须来自本题的 websearch/deep_search/webfetch 结果；每道题至少检索一次，没有检索到就继续检索或说明无法确认，不得编造。',
     '- 本题只使用本次会话内的搜索结果；不要读取或复用上一题/上一轮的搜索内容、轨迹或答案。',
-    '- 需要外部事实时用 websearch/deep_search；工具结果有限，不要反复搜索同一关键词。',
-    '- websearch 返回内容很短（约 500 字以下）或缺少所需信息时，改用 deep_search 重查，不要连续用 websearch 换词空转。',
+    '- 需要外部事实时用 websearch/deep_search；需要正文时用 webfetch。工具结果有限，不要反复抓同一页。',
+    '- websearch 返回内容很短（约 500 字以下）或缺少所需信息时，改用 deep_search 重查，不要连续用 websearch 换词空转；webfetch 遇到 403/登录墙时换来源或改用 deep_search。',
     '- 题目附图片时，先利用“图片预处理信息”里的可见文字、人物/作品/梗名、日期和搜索词，再检索；不要忽略图中文字。',
     '- 题目要求写文件时用 write_file 写到当前工作目录，路径用相对路径。',
     '- 最终回答最多两行，只写题目要求的字段值，按题目顺序用分号分隔；不要解释、不要补充未问的信息、不要加来源链接或“答案：”前缀。',
@@ -468,7 +468,7 @@ void test('generic task plans match their question-agnostic snapshots', () => {
     [
       '[精确事实核对]',
       '1. 精确的日期、数字、金额、符号、编号必须有官方/一手来源佐证；即使有把握也要检索，不能凭记忆直接答。',
-      '2. 先找官网/公告/财报/标准组织原页；摘要不足时用 deep_search 获取更多搜索内容（不抓取第三方页面）。',
+      '2. 先找官网/公告/财报/标准组织原页；摘要不足时用 deep_search 获取更多搜索内容，必要时用 webfetch 打开官方原文。',
       '3. 多个来源不一致时以发布方原始页面为准；计数/主页数据带上姓名、平台、字段名查询，优先主页快照。',
       '4. 机构/地点写正式全名；金额保留报表原始单位并在括号内给精确值；作品/书名写最完整正式名称；符号题写“符号 X”。',
       '5. Tavily 自动摘要只作线索，具体事实需原始页面或官方来源佐证。',
@@ -492,7 +492,7 @@ void test('bench preset exposes only web research tools and write_file', () => {
   }
   assert.deepEqual(
     registry.list().map((tool) => tool.name).sort(),
-    ['deep_search', 'websearch', 'write_file'],
+    ['deep_search', 'webfetch', 'websearch', 'write_file'],
   )
   const params = registry.get('deep_search')?.parameters as {
     properties?: {
@@ -806,16 +806,15 @@ void test('bench pre-analyzes image attachments once and runs the main loop on t
   }
 })
 
-void test('bench preset mounts search and cwd-scoped file tools without page fetching', () => {
+void test('bench preset mounts search, fetch and cwd-scoped file tools', () => {
   const preset = getPreset('bench')
   const registry = createToolRegistry()
   const disposers = preset.tools.map((factory) => factory().register(registry))
 
-  for (const name of ['websearch', 'deep_search', 'write_file']) {
+  for (const name of ['websearch', 'deep_search', 'webfetch', 'write_file']) {
     assert.equal(registry.has(name), true, `bench must expose ${name}`)
   }
   for (const name of [
-    'webfetch',
     'fetch_page',
     'parse_html',
     'save_csv',

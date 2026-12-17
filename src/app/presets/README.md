@@ -19,7 +19,7 @@ Cordis / `agent.cordis.yml` / `preset.yml` / `skills/` / persona 插件 / 四种
 | --- | --- | --- |
 | `default` | websearch（Tavily/360/HN/DDG）、crawler、webfetch、deep_search | 默认演示；不允许 shell/file |
 | `ops` | shell、read_file、write_file | 运维/配置：只读命令 + 受控读写项目文本 |
-| `bench` | websearch（Tavily 正文 1200/关自动摘要，3 条/5s）、deep_search（硬上限 2 条×1500 字/总 4000，只返回搜索内容、不抓第三方页面）、write_file | Harness Bench 单题无头运行；不含 webfetch/crawler/read_file/DDG/HN，文件工具锁定 Runner 当前工作目录 |
+| `bench` | websearch（Tavily 正文 1200/关自动摘要，3 条/5s）、deep_search（硬上限 2 条×1500 字/总 4000，只返回搜索内容、不抓第三方页面）、webfetch（预检/显式官方原文）、write_file | Harness Bench 单题无头运行；不含 crawler/read_file/DDG/HN，文件工具锁定 Runner 当前工作目录 |
 
 `default.ts` 保持演示能力不变；`ops.ts` 单独挂载 shell/file，`default` 不包含它们。
 `bench.ts` 由 `app/bench/runBench()` 自动选择，无需用户传 `--preset bench`。

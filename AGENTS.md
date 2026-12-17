@@ -105,10 +105,10 @@ session → agent-loop → llm → agent
 ## 7. 合规与安全闸
 
 - **禁止记忆**：不得把题目答案、人物映射或固定结论写进提示词、配置或代码；
-  bench 的每道题都必须以本题的 websearch/deep_search 结果为依据，
+  bench 的每道题都必须以本题的 websearch/deep_search/webfetch 结果为依据，
   至少检索一次，不得凭预训练知识直接作答或编造来源。题目 ground truth 与
   现行网页冲突时，如实报告冲突，不用历史答案覆盖搜索结果。机械校验：
-  `runBench` 检查本题是否调用过 websearch/deep_search；没有则强制
+  `runBench` 检查本题是否调用过 websearch/deep_search/webfetch；没有则强制
   再检索一轮，仍没有就拒绝提交并返回非 0。
 - **bench 架构红线**：`src/app/bench/instructions.ts` 是通用 system prompt，
   禁止写题目答案、人物/机构实体名或题型 playbook；题型策略放
