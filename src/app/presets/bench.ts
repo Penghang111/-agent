@@ -32,7 +32,7 @@ import type { Preset, ToolPlugin } from './types'
 export const BENCH_PRESET_ID = 'bench'
 
 /** Research-tool calls allowed per task; write_file is not counted. */
-export const BENCH_TOOL_BUDGET = 5
+export const BENCH_TOOL_BUDGET = 8
 
 let pageFetchAllowed = false
 
@@ -110,12 +110,18 @@ export const benchPreset: Preset = {
  * tools use exactly the same network limits and result sizes.
  */
 function createBenchSearchPlugin(): ToolPlugin {
+  const budget = { used: 0 }
   const rawWebfetch = createWebfetchPlugin({
     maxChars: BENCH_WEBFETCH_MAX_CHARS,
     maxCharsLimit: BENCH_WEBFETCH_MAX_CHARS_LIMIT,
     timeoutMs: BENCH_WEBFETCH_TIMEOUT_MS,
     maxResponseBytes: BENCH_WEBFETCH_MAX_RESPONSE_BYTES,
   }).tool
+  const budgetedWebfetch = withToolBudget(
+    rawWebfetch,
+    budget,
+    BENCH_TOOL_BUDGET,
+  )
   const webfetch: ToolDefinition = {
     ...rawWebfetch,
     async execute(input, context) {
@@ -124,7 +130,7 @@ function createBenchSearchPlugin(): ToolPlugin {
           'webfetch 已禁用：本题没有明确要求抓取原文，请使用 websearch/deep_search 返回的内容',
         )
       }
-      return rawWebfetch.execute(input, context)
+      return budgetedWebfetch.execute(input, context)
     },
   }
   const websearch = createWebsearchPlugin({
@@ -141,7 +147,7 @@ function createBenchSearchPlugin(): ToolPlugin {
   }).tool
   const deepSearch = createDeepSearchPlugin({
     websearch,
-    webfetch,
+    webfetch: rawWebfetch,
     defaultLimit: BENCH_DEEP_SEARCH_LIMIT,
     defaultPerResultChars: BENCH_DEEP_SEARCH_PER_RESULT_CHARS,
     defaultMaxTotalChars: BENCH_DEEP_SEARCH_MAX_TOTAL_CHARS,
@@ -151,11 +157,10 @@ function createBenchSearchPlugin(): ToolPlugin {
     allowPageFetch: false,
   }).tool
 
-  const budget = { used: 0 }
   const budgeted = [
     withToolBudget(websearch, budget, BENCH_TOOL_BUDGET),
     withToolBudget(deepSearch, budget, BENCH_TOOL_BUDGET),
-    withToolBudget(webfetch, budget, BENCH_TOOL_BUDGET),
+    webfetch,
   ]
 
   return {

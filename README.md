@@ -129,8 +129,9 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 - 提示词里的 Markdown 图片附件先做一次非流式视觉预处理：提取可见文字、人物/作品/
   梗图出处、日期和数字；主循环只带文本走非流式（平台网关返回完整 JSON），
   避免每步重复发送图片；
-- bench 主循环固定 `temperature: 0`；第 5 次模型调用后自动去掉工具、强制两行作答
-  （`BENCH_FORCE_ANSWER_AFTER=5`），防止 `maxSteps` 耗尽后没有答案；
+- bench 主循环固定 `temperature: 0`；第 6 次模型调用后自动去掉工具、强制作答
+  （`BENCH_FORCE_ANSWER_AFTER=6`）；研究类工具预算是 8 次（`BENCH_TOOL_BUDGET=8`），
+  被禁用的 webfetch 尝试不占用预算；
 - `dsh` 优先使用本机 Node 24+ 运行时（`/root/autodl-tmp/node-v24*/bin/node`）：
   Runner 设置的 `HTTP(S)_PROXY`、`NODE_USE_ENV_PROXY=1` 和 `NODE_EXTRA_CA_CERTS`
   由 Node 原生处理；Node <24 才回落到 `bench-proxy.cjs`（undici ProxyAgent）；

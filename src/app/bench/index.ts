@@ -62,7 +62,7 @@ export const BENCH_TRACE_PREFIX = 'dsh_trace'
 export const DEFAULT_BENCH_MODEL = 'default'
 export const BENCH_MAX_STEPS = 12
 /** After this many model calls, drop tools and force a final answer. */
-export const BENCH_FORCE_ANSWER_AFTER = 5
+export const BENCH_FORCE_ANSWER_AFTER = 6
 export const BENCH_MODEL_DISCOVERY_TIMEOUT_MS = 3_000
 
 /** True when the task explicitly asks for a page-fetch tool. */
