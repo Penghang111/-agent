@@ -110,11 +110,11 @@ session → agent-loop → llm → agent
   现行网页冲突时，如实报告冲突，不用历史答案覆盖搜索结果。机械校验：
   `runBench` 检查本题是否调用过 websearch/deep_search/webfetch；没有则强制
   再检索一轮，仍没有就拒绝提交并返回非 0。
-- **bench 架构红线**：`src/app/bench/instructions.ts` 是通用 system prompt，
-  禁止写题目答案、人物/机构实体名或题型 playbook；题型策略放
-  `src/app/bench/task-plan.ts`，按题目形状生成并注入 user prompt。新增题型
-  只加 plan，不改 system。system prompt 与 task plan 有通用快照测试；任何
-  答案示例、题目诱导都不得写回，优化措辞必须显式更新快照并接受审查。
+- **bench 架构红线**：`src/app/bench/instructions.ts` 是最小通用 system prompt，
+  禁止写题目答案、人物/机构实体名、题型 playbook 或任何提示词调优规则。
+  能力只放在代码、工具和机械校验里；不得再新增按题型注入的 task plan。
+  快照测试锁定最小 system prompt，后续优化不得把答案示例、题目诱导或调优
+  说明写回提示词。
 
 - 遵守 `robots.txt`、只抓公开数据、控制请求频率、不绕过反爬、
   不碰登录态和个人信息；必要时改用公开数据集。

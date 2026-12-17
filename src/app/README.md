@@ -52,7 +52,7 @@ bench 模式由 `isBenchInvocation()` 在普通 `parseArgs()` 之前分流，因
   回答，所有事实必须由本题检索结果支撑，每题至少检索一次；本题没有
   websearch/deep_search/webfetch 调用会被强制重检，仍无则拒绝提交。临时 key 会从轨迹和
   最终回答中脱敏；提示词里的 Markdown 附件链接只保留 `附件 N` 标签，不把带签名的
-  URL 写进轨迹。图片附件先通过一次非流式视觉请求提取文字/实体/梗图线索/搜索词，
+  URL 写进轨迹。图片附件先通过一次非流式视觉请求提取文字/实体/梗图线索/数字日期，
   主循环只带文本走非流式（平台网关返回完整 JSON）；视觉请求失败时才回退为带图非流式。
   `dsh` 优先使用本机 Node 24+，由 Node 原生处理 Runner 的 `HTTP(S)_PROXY` /
   `NODE_USE_ENV_PROXY=1` / `NODE_EXTRA_CA_CERTS`；Node <24 才加载 `bench-proxy.cjs`。

@@ -127,7 +127,7 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 - 模型名优先取 `DSH_BENCH_MODEL`，否则尝试 `GET <baseurl>/models` 取第一个；
   两者都没有时使用 `default`（平台代理若固定模型会忽略该字段）；
 - 提示词里的 Markdown 图片附件先做一次非流式视觉预处理：提取可见文字、人物/作品/
-  梗图出处、日期和 3 条搜索词；主循环只带文本走非流式（平台网关返回完整 JSON），
+  梗图出处、日期和数字；主循环只带文本走非流式（平台网关返回完整 JSON），
   避免每步重复发送图片；
 - bench 主循环固定 `temperature: 0`；第 5 次模型调用后自动去掉工具、强制两行作答
   （`BENCH_FORCE_ANSWER_AFTER=5`），防止 `maxSteps` 耗尽后没有答案；

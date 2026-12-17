@@ -44,7 +44,6 @@ import {
 } from './trace'
 import type { BenchTraceRecord } from './trace'
 import { benchInstructions, FORCE_ANSWER_PROMPT } from './instructions'
-import { buildTaskPlan, promptRequestsPageFetch } from './task-plan'
 
 export { isBenchInvocation, parseBenchArgs } from './args'
 export type { BenchArguments } from './args'
@@ -58,7 +57,6 @@ export {
 } from './trace'
 export type { BenchTraceRecord, BenchTraceRole } from './trace'
 export { benchInstructions, FORCE_ANSWER_PROMPT } from './instructions'
-export { buildTaskPlan, compositeSloganPlan, exactFactPlan, personResearchPlan, promptRequestsPageFetch } from './task-plan'
 
 export const BENCH_TRACE_PREFIX = 'dsh_trace'
 export const DEFAULT_BENCH_MODEL = 'default'
@@ -67,9 +65,14 @@ export const BENCH_MAX_STEPS = 12
 export const BENCH_FORCE_ANSWER_AFTER = 5
 export const BENCH_MODEL_DISCOVERY_TIMEOUT_MS = 3_000
 
+/** True when the task explicitly asks for a page-fetch tool. */
+export function promptRequestsPageFetch(prompt: string): boolean {
+  return /网页抓取工具|抓取工具|webfetch|打开原文/.test(prompt)
+}
+
 const RESEARCH_TOOLS = new Set(['websearch', 'deep_search', 'webfetch'])
 export const RESEARCH_REQUIRED_PROMPT =
-  '禁止凭记忆作答。请先调用 websearch 或 deep_search 检索本题，再根据检索结果给出最终答案。'
+  '禁止凭记忆作答。请先使用检索工具检索本题，再根据检索结果给出最终答案。'
 
 /** True when the session contains at least one research-tool call. */
 export function usedResearchTools(events: readonly SessionEvent[]): boolean {
@@ -197,10 +200,7 @@ export async function runBench(
   let answer = ''
   const requireResearch = options.requireResearch ?? true
   try {
-    const plan = buildTaskPlan(prepared.prompt)
-    const taskPrompt =
-      plan === undefined ? prepared.prompt : `${plan}\n\n${prepared.prompt}`
-    let result = await runtime.agent.run(taskPrompt)
+    let result = await runtime.agent.run(prepared.prompt)
     if (requireResearch && !usedResearchTools(runtime.session.events)) {
       err('bench: 本题未调用检索工具，按禁止记忆规则要求重新检索\n')
       result = await runtime.agent.run(RESEARCH_REQUIRED_PROMPT)
@@ -256,9 +256,7 @@ const IMAGE_ANALYSIS_PROMPT =
   '请输出简洁要点：\n' +
   '1. 可见文字（尽量原样，含标题、字幕、水印）\n' +
   '2. 人物、作品、角色、标志、地点、梗图名称/出处\n' +
-  '3. 与问题相关的数字、日期、专有名词\n' +
-  '4. 3 条中文搜索关键词\n' +
-  '5. 若仅凭图片即可确定题目答案，给出候选答案（标注“候选，需核实”）；否则写“无法仅凭图片确定”\n' +
+  '3. 图中的数字、日期、专有名词\n' +
   '看不到的项目写“未识别”。'
 
 interface PreparedPrompt {

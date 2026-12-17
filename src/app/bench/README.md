@@ -8,8 +8,7 @@ Harness Bench headless mode. One question per process; the Runner supplies
 | File | Responsibility |
 | --- | --- |
 | `args.ts` | Parse the six protocol arguments and build the endpoint URL. |
-| `instructions.ts` | Generic, question-agnostic system prompt and force-answer prompt. |
-| `task-plan.ts` | Runtime plans derived only from question shape (composite slogan / person / exact fact). Never answers. |
+| `instructions.ts` | Minimal, question-agnostic system prompt and force-answer prompt. |
 | `trace.ts` | Trace projection, attachment/key redaction and JSONL serialization. |
 | `result.ts` | `<hb_result>` formatting and output-file collection. |
 | `index.ts` | Orchestrator: clean previous task state, resolve model/adapter, image pre-analysis, answer guard, run, trace and result. |
@@ -40,9 +39,8 @@ Q&A.
 
 ## Hard rule
 
-The system prompt must stay generic: no question answers, no benchmark entity
-names, no per-question-type playbooks. Any question-shaped strategy belongs in
-`task-plan.ts`, is generated from the prompt at runtime, and is prepended to the
-task prompt — never baked into the system prompt. Snapshot tests lock the
-generic system prompt and the generic task plans; optimization must not write
-answer examples or per-question inducements back into either text.
+The system prompt must stay minimal and question-agnostic: no question answers,
+no benchmark entity names, no per-question-type playbooks, and no prompt-tuning
+rules. Capabilities belong in code, tools and mechanical guards. A snapshot test
+locks the minimal system prompt; future optimization must not write answer
+examples, per-question inducements or tuning instructions back into prompts.

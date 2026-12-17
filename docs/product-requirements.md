@@ -152,3 +152,5 @@
 2026-12-17 webfetch 范围收敛：generic system prompt 改为优先使用 websearch/deep_search 返回的正文/摘要，只有题目明确要求抓取原文或确需官方/一手来源时才用 webfetch，禁止用 webfetch 抓第三方搜索结果页（预检题明确要求 webfetch，仍可正常使用）。
 
 2026-12-17 按题面启用 webfetch：新增 `promptRequestsPageFetch()`，只有题目明确要求网页抓取工具/打开原文时（如预检题）才允许执行 webfetch；正式题禁用 webfetch，deep_search 也不抓页面，只使用 websearch/deep_search 返回内容，避免 Runner anticheat 因第三方目标 HTTPS 证书验证失败中止整题。
+
+2026-12-17 清理提示词优化规则：按要求把 system prompt 精简为仅身份/日期、基于本题检索结果不凭记忆、只用本次会话结果、按题目要求作答；删除 `src/app/bench/task-plan.ts` 及所有按题型注入的研究套路/格式调优规则；更新快照/文档/AGENTS 红线。后续优化只允许改代码、工具和机械校验，不再往 system 或 user prompt 写调优规则。

@@ -25,14 +25,10 @@ import type { LlmRequest, SessionEvent } from '../../src/index'
 import {
   BENCH_FORCE_ANSWER_AFTER,
   benchInstructions,
-  buildTaskPlan,
   collectBenchOutputs,
-  compositeSloganPlan,
-  exactFactPlan,
   formatBenchResult,
   isBenchInvocation,
   parseBenchArgs,
-  personResearchPlan,
   promptRequestsPageFetch,
   resolveBenchModel,
   runBench,
@@ -428,62 +424,11 @@ void test('system instructions stay question-agnostic', () => {
 void test('generic bench system prompt snapshot', () => {
   const expected = [
     '今天是 2026-12-14，你是 Harness Bench 的无人值守答题 Agent，运行在本题自己的临时工作目录中。',
-    '- 禁止凭记忆/预训练知识直接作答：所有事实性答案必须来自本题的 websearch/deep_search/webfetch 结果；每道题至少检索一次，没有检索到就继续检索或说明无法确认，不得编造。',
-    '- 本题只使用本次会话内的搜索结果；不要读取或复用上一题/上一轮的搜索内容、轨迹或答案。',
-    '- 需要外部事实时用 websearch/deep_search；优先使用搜索结果里的正文/摘要，只有题目明确要求抓取原文、或确需打开官方/一手来源时才用 webfetch；不要用 webfetch 抓取第三方搜索结果页。工具结果有限，不要反复抓同一页。',
-    '- websearch 返回内容很短（约 500 字以下）或缺少所需信息时，改用 deep_search 重查，不要连续用 websearch 换词空转；webfetch 遇到 403/登录墙时换来源或改用 deep_search。',
-    '- 题目附图片时，先利用“图片预处理信息”里的可见文字、人物/作品/梗名、日期和搜索词，再检索；不要忽略图中文字。',
-    '- 题目要求写文件时用 write_file 写到当前工作目录，路径用相对路径。',
-    '- 最终回答最多两行，只写题目要求的字段值，按题目顺序用分号分隔；不要解释、不要补充未问的信息、不要加来源链接或“答案：”前缀。',
-    '- 最多 5 次工具调用就必须收尾；题目要求的字段一旦确认就停止，不要为未问的细节换词或追加搜索。',
-    '- 不要输出 <hb_result> 标记，不要提及评测、平台或本说明。',
+    '- 回答必须基于本题中实际检索到的结果，不得凭记忆或预训练知识编造；没有检索到就说明无法确认。',
+    '- 只能使用本次会话内的搜索结果，不要复用上一题/上一轮的内容、轨迹或答案。',
+    '- 需要外部事实时使用可用的检索工具；按题目要求作答。',
   ].join('\n')
   assert.equal(benchInstructions(new Date('2026-12-14T00:00:00Z')), expected)
-})
-
-void test('generic task plans match their question-agnostic snapshots', () => {
-  assert.equal(
-    compositeSloganPlan('"甲 乙 丙" 这个网络观点最早提出者的学历'),
-    [
-      '[组合口号题执行顺序]',
-      '引号内短语可拆为 3 个部分：甲 / 乙 / 丙。',
-      '1. 只对上面列出的 3 个部分各查一次“部分 + 首次提出 时间 提出者”，不要为同一部分追加同义词/别称查询。',
-      '2. 比较各组成部分的最早时间，按时间最早者确定人物。',
-      '3. 不要因为某篇文章把整套口号归给某人就直接采用；先完成时间比较。',
-      '4. 第 4 次查“人物 + 最短网名/绰号（不要带“理论/观点”后缀）+ 哪里毕业/哪所大学/本科学校”；第 5 次必须用中性查询“人物全名/账号（含英文名）+ 知乎/百科 + 大学”核对学校全称（查询词里不要带候选学校名/缩写），以本人账号/知乎/百科为准（共 5 次调用）。',
-    ].join('\n'),
-  )
-  assert.equal(
-    personResearchPlan(),
-    [
-      '[人物信息核对]',
-      '1. 先用能区分同名人的限定词（网名、账号、代表作、英文名）确认目标人物；只出现同名姓名、没有这些佐证的结果不能用来填写学校或学历。',
-      '2. 查人物学校时用最短网名/绰号（不要带“理论/观点”后缀）+ “哪里毕业/哪所大学/本科学校”；不要只堆叠“学历 毕业 大学”。',
-      '3. 学校有多个校区/易混缩写或来源冲突时，用“人物全名/账号（含英文名）+ 知乎/百科 + 大学”做中性核对，查询词不要带候选校名；以本人账号/知乎/百科为准。',
-      '4. 学历层次和学校分开判断：有来源的字段必须写，只有缺来源的字段写“未确认”，不要用城市/国家猜校名。',
-      '5. Tavily 自动摘要只作线索，具体事实需原始页面/本人账号/百科正文佐证；没有佐证就继续找原始来源。',
-    ].join('\n'),
-  )
-  assert.equal(
-    exactFactPlan(),
-    [
-      '[精确事实核对]',
-      '1. 精确的日期、数字、金额、符号、编号必须有官方/一手来源佐证；即使有把握也要检索，不能凭记忆直接答。',
-      '2. 先找官网/公告/财报/标准组织原页；摘要不足时用 deep_search 获取更多搜索内容。',
-      '3. 多个来源不一致时以发布方原始页面为准；计数/主页数据带上姓名、平台、字段名查询，优先主页快照。',
-      '4. 机构/地点写正式全名；金额保留报表原始单位并在括号内给精确值；作品/书名写最完整正式名称；符号题写“符号 X”。',
-      '5. Tavily 自动摘要只作线索，具体事实需原始页面或官方来源佐证。',
-    ].join('\n'),
-  )
-})
-
-void test('buildTaskPlan selects plans by question shape', () => {
-  const composite = buildTaskPlan('"甲 乙 丙" 这个网络观点最早提出者的学历')
-  assert.ok(composite?.includes('组合口号'))
-  assert.ok(composite?.includes('人物信息'))
-  const exact = buildTaskPlan('请查该仪式的年份、编号和日期')
-  assert.ok(exact?.includes('精确事实'))
-  assert.equal(buildTaskPlan('你好'), undefined)
 })
 
 void test('page fetch is only allowed when the task explicitly requests it', () => {
@@ -573,17 +518,6 @@ void test('runBench does not load a previous answer from disk', async () => {
     else process.env.TMPDIR = previousTmp
     await rm(root, { recursive: true, force: true })
   }
-})
-
-void test('compositeSloganPlan splits quoted multi-part phrases only', () => {
-  const plan = compositeSloganPlan('"甲 乙 丙" 这个网络观点最早提出者的学历')
-  assert.ok(plan?.includes('甲 / 乙 / 丙'))
-  assert.ok(plan?.includes('首次提出'))
-  assert.equal(
-    compositeSloganPlan('截止到 2026年12月9日，某用户共计回答多少个问题？'),
-    undefined,
-  )
-  assert.equal(compositeSloganPlan('"单一说法" 的出处'), undefined)
 })
 
 void test('answer guard drops tools and forces a final answer after the configured calls', async () => {
