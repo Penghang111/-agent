@@ -5,7 +5,7 @@
  * added without changing runtime.ts.
  */
 
-import { benchPreset } from './bench'
+import { benchPreset, setBenchPageFetchAllowed } from './bench'
 import { defaultPreset } from './default'
 import { opsPreset } from './ops'
 import { DEFAULT_PRESET_ID } from './types'
@@ -28,6 +28,6 @@ export function listPresets(): readonly Preset[] {
   return PRESETS
 }
 
-export { benchPreset, defaultPreset, opsPreset }
+export { benchPreset, defaultPreset, opsPreset, setBenchPageFetchAllowed }
 export { BENCH_FILE_EXTENSIONS, BENCH_PRESET_ID } from './bench'
 export * from './types'

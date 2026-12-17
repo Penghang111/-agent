@@ -34,6 +34,17 @@ export const BENCH_PRESET_ID = 'bench'
 /** Research-tool calls allowed per task; write_file is not counted. */
 export const BENCH_TOOL_BUDGET = 5
 
+let pageFetchAllowed = false
+
+/**
+ * Allow explicit webfetch only for tasks that ask for a page-fetch tool.
+ * Formal tasks otherwise rely on websearch/deep_search content, avoiding the
+ * Runner anticheat aborting a whole task on a third-party TLS failure.
+ */
+export function setBenchPageFetchAllowed(allowed: boolean): void {
+  pageFetchAllowed = allowed
+}
+
 /** Count registry-level research calls and refuse calls past the budget. */
 function withToolBudget(
   tool: ToolDefinition,
@@ -99,12 +110,23 @@ export const benchPreset: Preset = {
  * tools use exactly the same network limits and result sizes.
  */
 function createBenchSearchPlugin(): ToolPlugin {
-  const webfetch = createWebfetchPlugin({
+  const rawWebfetch = createWebfetchPlugin({
     maxChars: BENCH_WEBFETCH_MAX_CHARS,
     maxCharsLimit: BENCH_WEBFETCH_MAX_CHARS_LIMIT,
     timeoutMs: BENCH_WEBFETCH_TIMEOUT_MS,
     maxResponseBytes: BENCH_WEBFETCH_MAX_RESPONSE_BYTES,
   }).tool
+  const webfetch: ToolDefinition = {
+    ...rawWebfetch,
+    async execute(input, context) {
+      if (!pageFetchAllowed) {
+        throw new Error(
+          'webfetch 已禁用：本题没有明确要求抓取原文，请使用 websearch/deep_search 返回的内容',
+        )
+      }
+      return rawWebfetch.execute(input, context)
+    },
+  }
   const websearch = createWebsearchPlugin({
     backends: [
       createTavilyBackend({

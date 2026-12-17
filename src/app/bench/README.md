@@ -26,8 +26,8 @@ exits non-zero. Tests may disable this with `requireResearch: false`.
 The Runner's anticheat aborts a whole task when any target HTTPS fetch fails
 certificate verification. Bench `deep_search` therefore returns search
 content/snippets (`allowPageFetch: false`); explicit `webfetch` stays available
-because the Runner's precheck prompt requires a page-fetch tool, but the
-instructions restrict it to explicit user requests or official/primary sources.
+only for tasks that explicitly ask for a page-fetch tool (the Runner precheck
+does); formal tasks run with page fetching disabled and use search content.
 
 ## No cross-run memory
 

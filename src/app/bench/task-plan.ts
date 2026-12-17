@@ -45,12 +45,17 @@ export function personResearchPlan(): string {
   )
 }
 
+/** True when the task explicitly asks for a page-fetch tool. */
+export function promptRequestsPageFetch(prompt: string): boolean {
+  return /网页抓取工具|抓取工具|webfetch|打开原文/.test(prompt)
+}
+
 /** Generic research plan for exact dates, numbers, amounts, symbols or titles. */
 export function exactFactPlan(): string {
   return (
     '[精确事实核对]\n' +
     '1. 精确的日期、数字、金额、符号、编号必须有官方/一手来源佐证；即使有把握也要检索，不能凭记忆直接答。\n' +
-    '2. 先找官网/公告/财报/标准组织原页；摘要不足时用 deep_search 获取更多搜索内容，必要时用 webfetch 打开官方原文。\n' +
+    '2. 先找官网/公告/财报/标准组织原页；摘要不足时用 deep_search 获取更多搜索内容。\n' +
     '3. 多个来源不一致时以发布方原始页面为准；计数/主页数据带上姓名、平台、字段名查询，优先主页快照。\n' +
     '4. 机构/地点写正式全名；金额保留报表原始单位并在括号内给精确值；作品/书名写最完整正式名称；符号题写“符号 X”。\n' +
     '5. Tavily 自动摘要只作线索，具体事实需原始页面或官方来源佐证。'

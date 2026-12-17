@@ -150,3 +150,5 @@
 2026-12-17 预检要求 webfetch：预检题会明确要求“用网页抓取工具打开原文”，移除 webfetch 会导致预检无法完成而 60s 超时。已恢复 bench 的 webfetch 工具与提示词说明；保留 deep_search `allowPageFetch:false`，避免 deep_search 抓取第三方页面。工具面为 websearch/deep_search/webfetch/write_file。
 
 2026-12-17 webfetch 范围收敛：generic system prompt 改为优先使用 websearch/deep_search 返回的正文/摘要，只有题目明确要求抓取原文或确需官方/一手来源时才用 webfetch，禁止用 webfetch 抓第三方搜索结果页（预检题明确要求 webfetch，仍可正常使用）。
+
+2026-12-17 按题面启用 webfetch：新增 `promptRequestsPageFetch()`，只有题目明确要求网页抓取工具/打开原文时（如预检题）才允许执行 webfetch；正式题禁用 webfetch，deep_search 也不抓页面，只使用 websearch/deep_search 返回内容，避免 Runner anticheat 因第三方目标 HTTPS 证书验证失败中止整题。

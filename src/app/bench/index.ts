@@ -28,7 +28,7 @@ import type {
 } from '../../index'
 import { createDeepSeekAdapter } from '../../plugins/providers/deepseek'
 import type { Config } from '../config'
-import { BENCH_PRESET_ID } from '../presets'
+import { BENCH_PRESET_ID, setBenchPageFetchAllowed } from '../presets'
 import { createRuntime } from '../runtime'
 import type { AppRuntime } from '../runtime'
 import { parseBenchArgs } from './args'
@@ -44,7 +44,7 @@ import {
 } from './trace'
 import type { BenchTraceRecord } from './trace'
 import { benchInstructions, FORCE_ANSWER_PROMPT } from './instructions'
-import { buildTaskPlan } from './task-plan'
+import { buildTaskPlan, promptRequestsPageFetch } from './task-plan'
 
 export { isBenchInvocation, parseBenchArgs } from './args'
 export type { BenchArguments } from './args'
@@ -58,7 +58,7 @@ export {
 } from './trace'
 export type { BenchTraceRecord, BenchTraceRole } from './trace'
 export { benchInstructions, FORCE_ANSWER_PROMPT } from './instructions'
-export { buildTaskPlan, compositeSloganPlan, exactFactPlan, personResearchPlan } from './task-plan'
+export { buildTaskPlan, compositeSloganPlan, exactFactPlan, personResearchPlan, promptRequestsPageFetch } from './task-plan'
 
 export const BENCH_TRACE_PREFIX = 'dsh_trace'
 export const DEFAULT_BENCH_MODEL = 'default'
@@ -137,6 +137,8 @@ export async function runBench(
     err(`bench: ${redactSecret(errorMessage(error), secretFromArgv(argv))}\n`)
     return 1
   }
+
+  setBenchPageFetchAllowed(promptRequestsPageFetch(args.prompt))
 
   const model =
     options.llm === undefined

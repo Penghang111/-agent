@@ -33,6 +33,7 @@ import {
   isBenchInvocation,
   parseBenchArgs,
   personResearchPlan,
+  promptRequestsPageFetch,
   resolveBenchModel,
   runBench,
   sanitizeAnswer,
@@ -468,7 +469,7 @@ void test('generic task plans match their question-agnostic snapshots', () => {
     [
       '[精确事实核对]',
       '1. 精确的日期、数字、金额、符号、编号必须有官方/一手来源佐证；即使有把握也要检索，不能凭记忆直接答。',
-      '2. 先找官网/公告/财报/标准组织原页；摘要不足时用 deep_search 获取更多搜索内容，必要时用 webfetch 打开官方原文。',
+      '2. 先找官网/公告/财报/标准组织原页；摘要不足时用 deep_search 获取更多搜索内容。',
       '3. 多个来源不一致时以发布方原始页面为准；计数/主页数据带上姓名、平台、字段名查询，优先主页快照。',
       '4. 机构/地点写正式全名；金额保留报表原始单位并在括号内给精确值；作品/书名写最完整正式名称；符号题写“符号 X”。',
       '5. Tavily 自动摘要只作线索，具体事实需原始页面或官方来源佐证。',
@@ -483,6 +484,23 @@ void test('buildTaskPlan selects plans by question shape', () => {
   const exact = buildTaskPlan('请查该仪式的年份、编号和日期')
   assert.ok(exact?.includes('精确事实'))
   assert.equal(buildTaskPlan('你好'), undefined)
+})
+
+void test('page fetch is only allowed when the task explicitly requests it', () => {
+  assert.equal(
+    promptRequestsPageFetch(
+      '请调用网页搜索工具找到 RFC Editor 官网的对应文档，再用网页抓取工具打开原文',
+    ),
+    true,
+  )
+  assert.equal(
+    promptRequestsPageFetch('截止到 2026年12月9日，某用户共计回答多少个问题？'),
+    false,
+  )
+  assert.equal(
+    promptRequestsPageFetch('"甲 乙 丙" 这个网络观点最早提出者的学历'),
+    false,
+  )
 })
 
 void test('bench preset exposes only web research tools and write_file', () => {
