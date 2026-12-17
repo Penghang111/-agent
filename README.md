@@ -135,8 +135,10 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
   Runner 设置的 `HTTP(S)_PROXY`、`NODE_USE_ENV_PROXY=1` 和 `NODE_EXTRA_CA_CERTS`
   由 Node 原生处理；Node <24 才回落到 `bench-proxy.cjs`（undici ProxyAgent）；
 - 使用 `bench` preset：websearch（Tavily/360，默认且**硬上限 3 条**、单后端 5s；
-  Tavily 正文 1200 字、自动摘要仅作线索）、deep_search（2 页、每页 1500 字、总 4000）、
-  webfetch（3000 字、6s）和锁定当前工作目录的 `write_file`；不挂 crawler/read_file/DDG/HN；
+  Tavily 正文 1200 字、自动摘要仅作线索）、deep_search（硬上限 2 条结果、每条 1500 字、
+  总 4000 字，只返回搜索内容/摘要、不抓取第三方页面）和锁定当前工作目录的 `write_file`；
+  不挂 webfetch/crawler/read_file/DDG/HN（Runner anticheat 会在任意目标 HTTPS 证书验证失败时
+  中止整题，所以 bench 不抓第三方站点）；
 - `dsh` 会加载仓库 `.env`，因此 bench 可使用本机 `TAVILY_API_KEY`；模型临时凭据仍只
   从 `--key` 传入；
 - 在**当前工作目录**写 `dsh_trace_<timestamp>_<pid>.jsonl`（每题一个，便于跑后逐题分析），并只在 stdout 输出一组
@@ -144,9 +146,9 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 - 每题启动前直接删除上一题的 `dsh_trace*.jsonl`，不保留历史 trace 或答案，
   工作目录清空；模型只使用本题会话内的搜索结果，不复用上一题的轨迹或答案；
 - **明确禁止记忆**：不得凭预训练知识直接回答，所有事实性答案必须由本题的
-  websearch/deep_search/webfetch 结果支撑，每题至少检索一次；提示词和代码里
+  websearch/deep_search 结果支撑，每题至少检索一次；提示词和代码里
   不写入题目答案、人物映射或固定结论；机械校验：本题未出现
-  websearch/deep_search/webfetch 调用时自动强制重检，仍无调用则拒绝提交并返回非 0；
+  websearch/deep_search 调用时自动强制重检，仍无调用则拒绝提交并返回非 0；
 - `dsh` 脚本不再 `cd` 到仓库目录，因此 Runner 的每题临时工作目录就是答案目录；
   通过 PATH 或符号链接调用也能回到仓库加载 `ts-node`。
 

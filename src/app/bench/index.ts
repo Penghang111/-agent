@@ -67,7 +67,7 @@ export const BENCH_MAX_STEPS = 12
 export const BENCH_FORCE_ANSWER_AFTER = 5
 export const BENCH_MODEL_DISCOVERY_TIMEOUT_MS = 3_000
 
-const RESEARCH_TOOLS = new Set(['websearch', 'deep_search', 'webfetch'])
+const RESEARCH_TOOLS = new Set(['websearch', 'deep_search'])
 export const RESEARCH_REQUIRED_PROMPT =
   '禁止凭记忆作答。请先调用 websearch 或 deep_search 检索本题，再根据检索结果给出最终答案。'
 

@@ -72,6 +72,8 @@ export interface DeepSearchToolOptions {
   readonly maxLimit?: number
   readonly maxPerResultChars?: number
   readonly maxMaxTotalChars?: number
+  /** When false, return search snippets instead of fetching target pages. */
+  readonly allowPageFetch?: boolean
 }
 
 interface SearchHit {
@@ -114,6 +116,7 @@ export function createDeepSearchTool(
     1,
     maxMaxTotalChars,
   )
+  const allowPageFetch = options.allowPageFetch !== false
 
   const websearch =
     options.websearch ??
@@ -223,7 +226,11 @@ export function createDeepSearchTool(
         const batch = hits.slice(offset, offset + 3)
         const settled = await Promise.allSettled(
           batch.map(async (hit) => {
-            if (hit.source === 'tavily' || hit.source === 'tavily-answer') {
+            if (
+              hit.source === 'tavily' ||
+              hit.source === 'tavily-answer' ||
+              !allowPageFetch
+            ) {
               return {
                 title: hit.title,
                 text: hit.snippet,

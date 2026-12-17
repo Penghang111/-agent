@@ -137,10 +137,12 @@
 
 ## 记录（bench 历史已清理）
 
-2026-12-17：按老师/用户要求，删除 bench 相关的历史题目、答案、run 结果与 trace 记录，不保存任何 Q&A 历史。bench 仅使用本题实时 websearch/deep_search/webfetch 结果作答，禁止跨轮次记忆；system prompt 保持题目无关，题型策略只在 task-plan 运行时生成。
+2026-12-17：按老师/用户要求，删除 bench 相关的历史题目、答案、run 结果与 trace 记录，不保存任何 Q&A 历史。bench 仅使用本题实时 websearch/deep_search 结果作答，禁止跨轮次记忆；system prompt 保持题目无关，题型策略只在 task-plan 运行时生成。
 
 2026-12-17 防回写快照：为通用 system prompt 和三类通用 task plan 增加逐字快照测试，任何答案示例/题目诱导写回都会失败；同时确认仓库中已无旧版答案示例/题型诱导残留。`npm run check` 107/107、`npm run build` 通过。
 
 2026-12-17 Node 24 原生代理适配：Runner 设置 `NODE_USE_ENV_PROXY=1`（Node 24+ 原生支持 HTTP(S)_PROXY 与 NODE_EXTRA_CA_CERTS）；此前 agent 使用 Node 22.11 + 自写 `bench-proxy.cjs`（undici ProxyAgent），与同学的运行环境不一致。已下载 Node v24.24.0 到 `/root/autodl-tmp/node-v24.24.0-linux-x64`，`dsh` 优先选择 Node 24+ 并依赖原生代理，Node <24 才回退 `bench-proxy.cjs`。实测 Node 24 原生 fetch 走 HTTPS_PROXY、转发 Proxy-Authorization、信任 NODE_EXTRA_CA_CERTS；项目在 Node 24 下 check/build 通过。
 
 2026-12-17 预检超时/耗时修复：图片预处理超时 `IMAGE_ANALYSIS_TIMEOUT_MS` 25s→10s，超时仍回退主循环；`deep_search` 增加 `maxLimit`/`maxPerResultChars`/`maxMaxTotalChars` 硬上限，bench preset 固定最多 2 页、每页 1500 字、总 4000 字（此前只是默认值，模型可传 4 页/5000 字/18000 字）。测试锁定 bench deep_search schema 最大值；Node 22/24 下 check 107/107、build 通过。
+
+2026-12-17 去掉 bench 第三方页面抓取：Runner anticheat 会在任意目标 HTTPS 证书验证失败时中止整题（实测 `people.com.cn` 证书过期、`www.zqrb.cn` 443 超时、`www.yeeyi.com` 443 超时等都可能出现在搜索结果里）。`deep_search` 新增 `allowPageFetch:false`，bench preset 下只用搜索内容/摘要、不 webfetch 第三方页面；移除独立 `webfetch` 工具，bench 工具面变为 websearch/deep_search/write_file；提示词与 task plan 同步去掉 webfetch。`npm run check` / `npm run build` 复查。
