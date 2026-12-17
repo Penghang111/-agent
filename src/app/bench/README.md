@@ -14,6 +14,13 @@ Harness Bench headless mode. One question per process; the Runner supplies
 | `result.ts` | `<hb_result>` formatting and output-file collection. |
 | `index.ts` | Orchestrator: clean previous task state, resolve model/adapter, image pre-analysis, answer guard, run, trace and result. |
 
+## Research guard
+
+`runBench` checks the session for at least one `websearch` / `deep_search` /
+`webfetch` tool call. If none exists it re-runs the task with a forced retrieval
+prompt; if still none exists it rejects the answer, writes no `<hb_result>` and
+exits non-zero. Tests may disable this with `requireResearch: false`.
+
 ## Hard rule
 
 The system prompt must stay generic: no question answers, no benchmark entity

@@ -69,6 +69,17 @@ export const BENCH_MAX_STEPS = 12
 export const BENCH_FORCE_ANSWER_AFTER = 5
 export const BENCH_MODEL_DISCOVERY_TIMEOUT_MS = 3_000
 
+const RESEARCH_TOOLS = new Set(['websearch', 'deep_search', 'webfetch'])
+export const RESEARCH_REQUIRED_PROMPT =
+  '禁止凭记忆作答。请先调用 websearch 或 deep_search 检索本题，再根据检索结果给出最终答案。'
+
+/** True when the session contains at least one research-tool call. */
+export function usedResearchTools(events: readonly SessionEvent[]): boolean {
+  return events.some(
+    (event) => event.type === 'tool/call' && RESEARCH_TOOLS.has(event.data.name),
+  )
+}
+
 export interface BenchRunOptions {
   readonly env?: NodeJS.ProcessEnv
   /** Injected runtime for offline tests; skips model discovery and the adapter. */
@@ -77,6 +88,8 @@ export interface BenchRunOptions {
   readonly analyzeImages?: (prompt: string) => Promise<string | undefined>
   readonly stdout?: (text: string) => void
   readonly stderr?: (text: string) => void
+  /** Require at least one research-tool call before accepting an answer. */
+  readonly requireResearch?: boolean
 }
 
 /**
@@ -185,11 +198,19 @@ export async function runBench(
   )
   let status: string
   let answer = ''
+  const requireResearch = options.requireResearch ?? true
   try {
     const plan = buildTaskPlan(prepared.prompt)
     const taskPrompt =
       plan === undefined ? prepared.prompt : `${plan}\n\n${prepared.prompt}`
-    const result = await runtime.agent.run(taskPrompt)
+    let result = await runtime.agent.run(taskPrompt)
+    if (requireResearch && !usedResearchTools(runtime.session.events)) {
+      err('bench: 本题未调用检索工具，按禁止记忆规则要求重新检索\n')
+      result = await runtime.agent.run(RESEARCH_REQUIRED_PROMPT)
+      if (!usedResearchTools(runtime.session.events)) {
+        throw new Error('未调用检索工具，拒绝提交凭记忆生成的答案')
+      }
+    }
     status = result.status
     answer = sanitizeAnswer(result.response, args.apiKey)
   } catch (error) {

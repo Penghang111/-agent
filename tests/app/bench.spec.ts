@@ -529,6 +529,7 @@ void test('runBench executes one headless turn, writes trace and prints one resu
       ],
       {
         llm,
+        requireResearch: false,
         stdout: (text) => stdout.push(text),
         stderr: (text) => stderr.push(text),
       },
@@ -583,6 +584,44 @@ void test('runBench executes one headless turn, writes trace and prints one resu
   }
 })
 
+void test('runBench rejects an answer when no research tool was called', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bench-no-research-'))
+  const previousCwd = process.cwd()
+  try {
+    process.chdir(root)
+    const llm = createLlmRuntime([
+      createScriptedLlmAdapter('deepseek', () => ({
+        text: '42',
+        finishReason: 'stop',
+      })),
+    ])
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const code = await runBench(
+      [
+        '--baseurl',
+        'https://bench.example/v1',
+        '--key',
+        SECRET,
+        'prompt',
+        '求 1+1',
+      ],
+      {
+        llm,
+        requireResearch: true,
+        stdout: (text) => stdout.push(text),
+        stderr: (text) => stderr.push(text),
+      },
+    )
+    assert.equal(code, 1)
+    assert.equal(stdout.join(''), '')
+    assert.match(stderr.join(''), /未调用检索工具/)
+  } finally {
+    process.chdir(previousCwd)
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 void test('bench pre-analyzes image attachments once and runs the main loop on text', async () => {
   const root = await mkdtemp(join(tmpdir(), 'bench-vision-'))
   const previousCwd = process.cwd()
@@ -619,6 +658,7 @@ void test('bench pre-analyzes image attachments once and runs the main loop on t
       ],
       {
         llm,
+        requireResearch: false,
         analyzeImages: async () => {
           analyzed += 1
           return '图中文字：测试梗图\n关键词：测试 梗图'
