@@ -1,0 +1,97 @@
+{
+  "id": "books",
+  "version": 1,
+  "title": "books.toscrape.com 首页：书名 / 价格 / 评分",
+  "goal": "抓取 books.toscrape.com 首页的 20 本书，提取书名、价格、评分，写入 books.csv。只抓 1 页，不翻页。",
+  "fixture": {
+    "name": "crawler/books-sample.html",
+    "description": "2026-11-19 用 fetch_page 抓取的首页 HTML，离线测试与选择器调试用。"
+  },
+  "target": {
+    "url": "https://books.toscrape.com/",
+    "method": "GET",
+    "headers": {
+      "User-Agent": "agent-harness-crawler/1.0 (educational; single page)"
+    },
+    "timeoutMs": 30000,
+    "pages": 1,
+    "rateLimit": {
+      "maxRequestsPerRun": 1,
+      "minIntervalMs": 1000
+    }
+  },
+  "extract": {
+    "htmlSource": "fetch_page.body",
+    "selectors": {
+      "title": {
+        "selector": "img.thumbnail",
+        "attribute": "alt",
+        "all": true
+      },
+      "price": {
+        "selector": ".price_color",
+        "all": true
+      },
+      "rating": {
+        "selector": "p.star-rating",
+        "attribute": "class",
+        "pattern": "star-rating\\s+(\\w+)",
+        "group": 1,
+        "all": true
+      }
+    },
+    "fieldOrder": ["title", "price", "rating"],
+    "zip": "parse_html 返回的是按文档顺序排列的平行数组；把同一 index 的三个值合并成一行。合并前先确认三列长度相等。",
+    "notes": [
+      "title 用封面图的 alt 而不是 h3 文本，因为列表里的长书名会被截断成 \"...\"。",
+      "price 保留页面原样的货币符号（£）。",
+      "rating 取自 p.star-rating 的 class，如 \"star-rating Three\"，正则取 Three。"
+    ]
+  },
+  "fields": [
+    {
+      "name": "title",
+      "type": "string",
+      "selectorKey": "title",
+      "description": "完整书名，来自封面图 alt。"
+    },
+    {
+      "name": "price",
+      "type": "string",
+      "selectorKey": "price",
+      "description": "页面显示价格，含货币符号。"
+    },
+    {
+      "name": "rating",
+      "type": "string",
+      "selectorKey": "rating",
+      "description": "One / Two / Three / Four / Five。"
+    }
+  ],
+  "storage": {
+    "tool": "save_csv",
+    "path": "books.csv",
+    "format": "csv",
+    "columns": ["title", "price", "rating"],
+    "includeHeader": true
+  },
+  "workflow": {
+    "offline": [
+      "load_fixture({ name: \"crawler/books-sample.html\" })",
+      "parse_html({ html: content, selectors: extract.selectors })",
+      "按 extract.fieldOrder 和 index 合并成 rows",
+      "save_csv({ rows, path: storage.path, columns: storage.columns })"
+    ],
+    "online": [
+      "fetch_page({ url: target.url, headers: target.headers, timeout: target.timeoutMs })",
+      "把 body 交给 parse_html，后续步骤与 offline 相同"
+    ]
+  },
+  "compliance": {
+    "robotsTxt": "https://books.toscrape.com/robots.txt 返回 HTTP 404（无规则）；仍只抓公开静态页。",
+    "publicDataOnly": true,
+    "usesLogin": false,
+    "antiBotBypass": false,
+    "requestBudget": "每次运行最多 1 个页面请求；同一运行内不发第二次请求。"
+  }
+}

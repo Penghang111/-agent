@@ -1,0 +1,106 @@
+{
+  "id": "countries",
+  "version": 1,
+  "title": "scrapethissite.com/pages/simple/：国家 / 首都 / 人口 / 面积",
+  "goal": "抓取 scrapethissite.com/pages/simple/ 首页的 250 个国家，提取国家名、首都、人口、面积，写入 countries.csv。只抓 1 页，不翻页。",
+  "fixture": {
+    "name": "crawler/countries-sample.html",
+    "description": "2026-11-23 用真实 GET 抓取的首页 HTML（HTTP 200，250 个国家），离线测试与选择器调试用。"
+  },
+  "target": {
+    "url": "https://www.scrapethissite.com/pages/simple/",
+    "method": "GET",
+    "headers": {
+      "User-Agent": "Mozilla/5.0 (compatible; agent-harness-crawler/1.0; educational; single page)",
+      "Connection": "close",
+      "Accept": "text/html",
+      "Accept-Encoding": "identity"
+    },
+    "timeoutMs": 120000,
+    "pages": 1,
+    "rateLimit": {
+      "maxRequestsPerRun": 1,
+      "minIntervalMs": 1000
+    }
+  },
+  "extract": {
+    "htmlSource": "fetch_page.body",
+    "selectors": {
+      "country": {
+        "selector": ".country-name",
+        "all": true
+      },
+      "capital": {
+        "selector": ".country-capital",
+        "all": true
+      },
+      "population": {
+        "selector": ".country-population",
+        "all": true
+      },
+      "area": {
+        "selector": ".country-area",
+        "all": true
+      }
+    },
+    "fieldOrder": ["country", "capital", "population", "area"],
+    "zip": "parse_html 返回的是按文档顺序排列的平行数组；把同一 index 的四个值合并成一行。合并前先确认四列长度相等（250）。",
+    "notes": [
+      "country 取自 h3.country-name 的文本；其中的国旗 <i> 没有文本，不影响结果。",
+      "population 与 area 保留页面原样的数字字符串，不做单位换算。",
+      "四列在首页均为 250 条，顺序一一对应。"
+    ]
+  },
+  "fields": [
+    {
+      "name": "country",
+      "type": "string",
+      "selectorKey": "country",
+      "description": "国家名，如 Afghanistan。"
+    },
+    {
+      "name": "capital",
+      "type": "string",
+      "selectorKey": "capital",
+      "description": "首都，如 Kabul。"
+    },
+    {
+      "name": "population",
+      "type": "string",
+      "selectorKey": "population",
+      "description": "人口数字字符串，页面原样。"
+    },
+    {
+      "name": "area",
+      "type": "string",
+      "selectorKey": "area",
+      "description": "面积数字字符串，页面原样，如 647500.0。"
+    }
+  ],
+  "storage": {
+    "tool": "save_csv",
+    "path": "countries.csv",
+    "format": "csv",
+    "columns": ["country", "capital", "population", "area"],
+    "includeHeader": true
+  },
+  "workflow": {
+    "offline": [
+      "load_fixture({ name: \"crawler/countries-sample.html\" })",
+      "parse_html({ html: content, selectors: extract.selectors })",
+      "按 extract.fieldOrder 和 index 合并成 rows",
+      "save_csv({ rows, path: storage.path, columns: storage.columns })"
+    ],
+    "online": [
+      "fetch_page({ url: target.url, headers: target.headers, timeout: target.timeoutMs })",
+      "把 body 交给 parse_html，后续步骤与 offline 相同"
+    ]
+  },
+  "compliance": {
+    "robotsTxt": "https://www.scrapethissite.com/robots.txt 在当前网络请求超时（HTTP 000），未取得规则；本轮只抓公开静态页 1 次，不翻页、不碰登录态，若不确定应暂停并补查 robots。",
+    "publicDataOnly": true,
+    "usesLogin": false,
+    "antiBotBypass": false,
+    "requestBudget": "每次运行最多 1 个页面请求；同一运行内不发第二次请求。"
+  }
+}

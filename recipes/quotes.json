@@ -1,0 +1,94 @@
+{
+  "id": "quotes",
+  "version": 1,
+  "title": "quotes.toscrape.com 首页：名言 / 作者 / 标签",
+  "goal": "抓取 quotes.toscrape.com 首页的 10 条名言，提取名言文本、作者、标签，写入 quotes.csv。只抓 1 页，不翻页。",
+  "fixture": {
+    "name": "crawler/quotes-sample.html",
+    "description": "2026-11-19 用 fetch_page 抓取的首页 HTML，离线测试与选择器调试用。"
+  },
+  "target": {
+    "url": "https://quotes.toscrape.com/",
+    "method": "GET",
+    "headers": {
+      "User-Agent": "agent-harness-crawler/1.0 (educational; single page)"
+    },
+    "timeoutMs": 30000,
+    "pages": 1,
+    "rateLimit": {
+      "maxRequestsPerRun": 1,
+      "minIntervalMs": 1000
+    }
+  },
+  "extract": {
+    "htmlSource": "fetch_page.body",
+    "selectors": {
+      "quote": {
+        "selector": "span.text",
+        "all": true
+      },
+      "author": {
+        "selector": "small.author",
+        "all": true
+      },
+      "tags": {
+        "selector": "meta.keywords",
+        "attribute": "content",
+        "all": true
+      }
+    },
+    "fieldOrder": ["quote", "author", "tags"],
+    "zip": "parse_html 返回的是按文档顺序排列的平行数组；把同一 index 的三个值合并成一行。合并前先确认三列长度相等。",
+    "notes": [
+      "quote 保留页面原有的弯引号（“ ”）；含逗号的文本由 save_csv 自动加引号。",
+      "tags 取自每个 quote 内 meta.keywords 的 content（逗号分隔），而不是扁平抓取全部 a.tag；这样标签仍按名言分组。",
+      "三列在首页均为 10 条，顺序一一对应。"
+    ]
+  },
+  "fields": [
+    {
+      "name": "quote",
+      "type": "string",
+      "selectorKey": "quote",
+      "description": "名言文本，含页面原有引号。"
+    },
+    {
+      "name": "author",
+      "type": "string",
+      "selectorKey": "author",
+      "description": "作者姓名。"
+    },
+    {
+      "name": "tags",
+      "type": "string",
+      "selectorKey": "tags",
+      "description": "该名言的标签，逗号分隔，如 change,deep-thoughts,thinking,world。"
+    }
+  ],
+  "storage": {
+    "tool": "save_csv",
+    "path": "quotes.csv",
+    "format": "csv",
+    "columns": ["quote", "author", "tags"],
+    "includeHeader": true
+  },
+  "workflow": {
+    "offline": [
+      "load_fixture({ name: \"crawler/quotes-sample.html\" })",
+      "parse_html({ html: content, selectors: extract.selectors })",
+      "按 extract.fieldOrder 和 index 合并成 rows",
+      "save_csv({ rows, path: storage.path, columns: storage.columns })"
+    ],
+    "online": [
+      "fetch_page({ url: target.url, headers: target.headers, timeout: target.timeoutMs })",
+      "把 body 交给 parse_html，后续步骤与 offline 相同"
+    ]
+  },
+  "compliance": {
+    "robotsTxt": "https://quotes.toscrape.com/robots.txt 返回 HTTP 404（无规则）；仍只抓公开静态页。",
+    "publicDataOnly": true,
+    "usesLogin": false,
+    "antiBotBypass": false,
+    "requestBudget": "每次运行最多 1 个页面请求；同一运行内不发第二次请求。"
+  }
+}

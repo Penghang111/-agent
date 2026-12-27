@@ -1,0 +1,8 @@
+{
+  "name": "deepseek-harness",
+  "version": "0.2.2-rc.1",
+  "commit": "fcc0ad4",
+  "source": "https://github.com/deepseek-ai/deepseek-harness",
+  "scope": "packages/core",
+  "note": "Learning-oriented compact implementation; not a fork or full port."
+}
